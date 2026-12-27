@@ -20,7 +20,7 @@
       var style = document.createElement('style');
       style.id = 'museng-scroll-fix';
       style.textContent =
-        'html,body{touch-action:pan-y pinch-zoom;}' +
+        'html,body{touch-action:pan-y pinch-zoom;-webkit-tap-highlight-color:transparent;}' +
         '[role="dialog"],[aria-modal="true"]' +
         '{max-height:85dvh;}';
       (document.head || document.documentElement).appendChild(style);

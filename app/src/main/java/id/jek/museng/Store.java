@@ -499,6 +499,13 @@ public final class Store {
     public boolean wallpaperBlur() { return safeBoolean("wallpaperBlur", true); }
     public void setWallpaperBlur(boolean v) { prefs.edit().putBoolean("wallpaperBlur", v).apply(); }
 
+    public boolean deckHaptics() { return safeBoolean("deckHaptics", true); }
+    public void setDeckHaptics(boolean v) { prefs.edit().putBoolean("deckHaptics", v).apply(); }
+    public boolean keepScreenOn() { return safeBoolean("keepScreenOn", false); }
+    public void setKeepScreenOn(boolean v) { prefs.edit().putBoolean("keepScreenOn", v).apply(); }
+    public boolean glassHemat() { return safeBoolean("glassHemat", true); }
+    public void setGlassHemat(boolean v) { prefs.edit().putBoolean("glassHemat", v).apply(); }
+
     public boolean reduceAnimations() { return safeBoolean("reduceAnimations", false); }
     public void setReduceAnimations(boolean v) {
         prefs.edit().putBoolean("reduceAnimations", v).apply();
@@ -844,6 +851,9 @@ public final class Store {
         settings.put("themePreset", themePreset());
         settings.put("wallpaperAlpha", wallpaperAlpha());
         settings.put("wallpaperBlur", wallpaperBlur());
+        settings.put("deckHaptics", deckHaptics());
+        settings.put("keepScreenOn", keepScreenOn());
+        settings.put("glassHemat", glassHemat());
         settings.put("maxWarmTabs", maxWarmTabs());
         settings.put("externalLinkMode", externalLinkMode());
         settings.put("defaultAutoApprove", autoApprove());
@@ -982,6 +992,9 @@ public final class Store {
                     wallpaperAlpha()));
             setWallpaperBlur(settings.optBoolean("wallpaperBlur",
                     wallpaperBlur()));
+            setDeckHaptics(settings.optBoolean("deckHaptics", deckHaptics()));
+            setKeepScreenOn(settings.optBoolean("keepScreenOn", keepScreenOn()));
+            setGlassHemat(settings.optBoolean("glassHemat", glassHemat()));
             setMaxWarmTabs(settings.optInt("maxWarmTabs", maxWarmTabs()));
             if (includeSecuritySettings) {
                 String linkMode = settings.optString("externalLinkMode",

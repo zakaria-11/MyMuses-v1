@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1003 1.1.2 + versi 1004/1.1.3",
-          read("tests/version-floor.txt").strip().endswith("1003 1.1.2")
-          and "CODE = 1004" in read(
+    check("floor 1004 1.1.3 + versi 1005/1.1.4",
+          read("tests/version-floor.txt").strip().endswith("1004 1.1.3")
+          and "CODE = 1005" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -899,6 +899,27 @@ def main():
           scan_fullbleed(main_java) == [])
     check("full-bleed fixture chrome permanen ditolak",
           scan_fullbleed(main_java + " Toolbar 5 tombol") != [])
+    # --- v1.1.4 dek kaca + menu Setelan saja ---
+    def scan_deck(src):
+        bad=[]
+        for token in ("DeckPolicy.PEEK_DP","wiggleStart","wiggleStop",
+                      "DeckPolicy.HIGHLIGHT","deckHapticTick",
+                      '"Setelan"','"Kelola akun"',
+                      '"Reset posisi gelembung"','"Setelan app"',
+                      "store.deckHaptics()","store.glassHemat()",
+                      "store.keepScreenOn()"):
+            if token not in src: bad.append(token)
+        seg = src.split("private void styleBottomNav",1)[-1].split("private void revealDeck",1)[0] if "private void styleBottomNav" in src else src
+        if "pal.accent" in seg or "pal.surfaceAlt" in seg:
+            bad.append("highlight biru")
+        if "setItemActiveIndicatorColor(\n                ColorStateList.valueOf(pal.surfaceAlt))" in src:
+            bad.append("indicator lama")
+        return bad
+    check("dek kaca hide wiggle highlight hilang", scan_deck(main_java)==[])
+    check("dek fixture highlight biru ditolak",
+          scan_deck(main_java.replace("new int[]{pal.text, pal.muted}","new int[]{pal.accent, pal.muted}",1))!=[])
+    check("dek fixture fungsi Setelan hilang ditolak",
+          scan_deck(main_java.replace('"Reset posisi gelembung"','"Lain"'))!=[])
     check("full-bleed fixture fungsi hilang ditolak",
           scan_fullbleed(main_java.replace(
               '"Unduhan"', '"Lainnya"')) != [])

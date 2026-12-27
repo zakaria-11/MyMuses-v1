@@ -179,6 +179,35 @@ final class Anim {
                 .setInterpolator(EASE).start();
     }
 
+    private ValueAnimator wiggle;
+    /** Wiggle dek sentuh: rotasi/translasi kecil siklus 220ms,
+     *  cap 2,5 dtk; reduce = border+tick saja di pemanggil. */
+    void wiggleStart(final View v) {
+        wiggleStop(v);
+        if (v == null || !enabled) return;
+        guardDetach(v);
+        final long start = android.os.SystemClock.uptimeMillis();
+        wiggle = ValueAnimator.ofFloat(0f, 1f);
+        wiggle.setDuration(DeckPolicy.WIGGLE_CYCLE_MS);
+        wiggle.setRepeatCount(ValueAnimator.INFINITE);
+        wiggle.addUpdateListener(a -> {
+            long elapsed = android.os.SystemClock.uptimeMillis() - start;
+            if (!DeckPolicy.wiggleActive(true, false,
+                    v.isAttachedToWindow(), false, false, elapsed)) {
+                wiggleStop(v); return;
+            }
+            v.setRotation(DeckPolicy.rotationAt(elapsed));
+            v.setTranslationX(Ui.dp(v.getContext(),
+                    DeckPolicy.translationAt(elapsed)));
+        });
+        tracked.add(wiggle);
+        wiggle.start();
+    }
+    void wiggleStop(View v) {
+        if (wiggle != null) { wiggle.cancel(); tracked.remove(wiggle); wiggle = null; }
+        if (v != null) { v.setRotation(0f); v.setTranslationX(0f); }
+    }
+
     void shake(View v) {
         if (v == null || !enabled) return;
         guardDetach(v);

@@ -9,8 +9,8 @@ package id.jek.museng;
  * di atas 434 (rilis lama 4.3.4) agar upgrade tetap monoton.
  */
 public final class AppVersion {
-    public static final int CODE = 1004;
-    public static final String NAME = "1.1.3";
+    public static final int CODE = 1005;
+    public static final String NAME = "1.1.4";
 
     private AppVersion() { }
 }

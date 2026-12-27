@@ -187,6 +187,8 @@ public class MainActivity extends AppCompatActivity {
     private int webBubbleX = -1;
     private int webBubbleY = -1;
     private int webBubbleGeneration;
+    private boolean deckRevealed;
+    private final Runnable deckHideRunnable = this::hideDeck;
     private View webRetry;
     private long webLoadStartedAt;
     private boolean webLoadError;
@@ -449,6 +451,7 @@ public class MainActivity extends AppCompatActivity {
         catch (Throwable ignored) { }
         setContentView(rootFrame);
         applySystemBarInsets(rootLinear);
+        applyKeepScreenOn();
         applyBarColors();
 
         locked = store.hasPin();
@@ -852,12 +855,21 @@ public class MainActivity extends AppCompatActivity {
                             ViewGroup.LayoutParams.MATCH_PARENT));
         }
         if (rootLinear != null) rootLinear.setBackgroundColor(pal.bg);
-        if (bottomNav != null) bottomNav.setBackgroundColor(pal.surface);
+        if (bottomNav != null) styleBottomNav(bottomNav);
         applyBarColors();
         if (bottomNav != null) styleBottomNav(bottomNav);
         render();
     }
 
+    private void applyKeepScreenOn() {
+        if (store != null && store.keepScreenOn()) {
+            getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
     private void applySecureFlag() {
         if (store.secureScreen()) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -1286,6 +1298,26 @@ public class MainActivity extends AppCompatActivity {
         nav.inflateMenu(R.menu.bottom_nav);
         nav.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         styleBottomNav(nav);
+        nav.setContentDescription("Dek navigasi, sentuh untuk membuka");
+        nav.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    revealDeck();
+                    deckHapticTick();
+                    if (anim != null) anim.wiggleStart(v);
+                    break;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    if (anim != null) anim.wiggleStop(v);
+                    handler.removeCallbacks(deckHideRunnable);
+                    handler.postDelayed(deckHideRunnable,
+                            DeckPolicy.HIDE_DELAY_MS);
+                    break;
+                default: break;
+            }
+            return false;
+        });
+        nav.post(this::hideDeck);
         nav.setOnItemSelectedListener(item -> {
             if (navSyncing) return true;
             int id = item.getItemId();
@@ -1319,14 +1351,55 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void styleBottomNav(NavigationBarView nav) {
-        nav.setBackgroundColor(pal.surface);
+        // Dek kaca bawah (v1.1.4): translusen + rim putih,
+        // highlight biru/seleksi dihapus, micro-scale saja.
+        android.graphics.drawable.GradientDrawable glass =
+                new android.graphics.drawable.GradientDrawable();
+        int alpha = store != null && store.glassHemat()
+                ? DeckPolicy.GLASS_ALPHA : 0xB8;
+        glass.setColor((alpha << 24) | (opaque(pal.surface) & 0x00FFFFFF));
+        glass.setCornerRadius(Ui.dp(this, 24));
+        glass.setStroke(Math.max(1, Ui.dp(this, 1)), 0x66FFFFFF);
+        nav.setBackground(glass);
+        nav.setElevation(Ui.dp(this, 8));
         int[][] states = {{android.R.attr.state_checked}, {}};
         ColorStateList colors = new ColorStateList(states,
-                new int[]{pal.accent, pal.muted});
+                new int[]{pal.text, pal.muted});
         nav.setItemIconTintList(colors);
         nav.setItemTextColor(colors);
         nav.setItemActiveIndicatorColor(
-                ColorStateList.valueOf(pal.surfaceAlt));
+                ColorStateList.valueOf(DeckPolicy.HIGHLIGHT));
+        try { nav.setItemRippleColor(
+                ColorStateList.valueOf(DeckPolicy.HIGHLIGHT)); }
+        catch (Throwable ignored) { }
+    }
+
+    private void revealDeck() {
+        deckRevealed = true;
+        handler.removeCallbacks(deckHideRunnable);
+        if (bottomNav != null) {
+            bottomNav.setTranslationY(0f);
+            handler.postDelayed(deckHideRunnable,
+                    DeckPolicy.HIDE_DELAY_MS);
+        }
+    }
+    private void hideDeck() {
+        deckRevealed = false;
+        if (bottomNav != null && bottomNav.getHeight() > 0) {
+            bottomNav.setTranslationY(DeckPolicy.hiddenTranslationPx(
+                    bottomNav.getHeight(), Ui.dp(this, DeckPolicy.PEEK_DP)));
+        }
+    }
+    private void deckHapticTick() {
+        if (store == null || !store.deckHaptics()) return;
+        try {
+            android.os.Vibrator vib = (android.os.Vibrator)
+                    getSystemService(VIBRATOR_SERVICE);
+            if (vib != null) vib.vibrate(
+                    android.os.VibrationEffect.createOneShot(
+                            12, android.os.VibrationEffect
+                                    .DEFAULT_AMPLITUDE));
+        } catch (Throwable ignored) { }
     }
 
     private void refreshBottomNav() {
@@ -1361,6 +1434,16 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable ignored) { }
         // Long-press tab Akun = switcher cepat.
         bottomNav.post(() -> {
+            int[] ids = {R.id.nav_accounts, R.id.nav_team,
+                    R.id.nav_prompts, R.id.nav_web, R.id.nav_settings};
+            for (int itemId : ids) {
+                View it = bottomNav.findViewById(itemId);
+                if (it != null) {
+                    float sc = itemId == id ? DeckPolicy.MICRO_SCALE : 1f;
+                    it.setScaleX(sc); it.setScaleY(sc);
+                    it.setMinimumHeight(Ui.dp(this, 48));
+                }
+            }
             View item = bottomNav.findViewById(R.id.nav_accounts);
             if (item != null) {
                 item.setOnLongClickListener(v -> {
@@ -8757,6 +8840,7 @@ public class MainActivity extends AppCompatActivity {
                 12, statusColor(a), false);
         texts.addView(browserStatus);
         identity.addView(texts, Ui.weight());
+        menu.addView(Ui.text(this, "Setelan", 18, pal.text, true));
         menu.addView(identity);
         autoChip = Ui.text(this,
                 anyAutomation(a) ? "Auto ON" : "Auto OFF", 11,
@@ -8804,6 +8888,24 @@ public class MainActivity extends AppCompatActivity {
         }
         avatarScroll.addView(avatarRow);
         menu.addView(avatarScroll);
+        menu.addView(switchRow("Getaran dek", "Tick saat dek disentuh", store.deckHaptics(),
+                v -> store.setDeckHaptics(v)));
+        menu.addView(switchRow("Kaca hemat (tanpa blur berat)", "Dek translusen ringan",
+                store.glassHemat(), v -> {
+                    store.setGlassHemat(v); styleBottomNav(bottomNav);
+                }));
+        menu.addView(switchRow("Tahan layar menyala", "Selama app terbuka",
+                store.keepScreenOn(), v -> {
+                    store.setKeepScreenOn(v); applyKeepScreenOn();
+                }));
+        menu.addView(switchRow("Kurangi animasi", "Gerak snap, tick tetap",
+                store.reduceAnimations(), v -> {
+                    store.setReduceAnimations(v);
+                    if (anim != null) anim.setEnabled(v,
+                            Anim.durationScale(this));
+                }));
+        menu.addView(Ui.text(this, "Versi " + AppVersion.NAME
+                + " · mode Web full-bleed", 12, pal.muted, false));
         String[] actions = {
                 "HUB", "Mundur", "Maju", "Muat ulang", "Prompt cepat",
                 "Otomasi akun ini", "Beranda Muse", "Cari di halaman",
@@ -8811,7 +8913,8 @@ public class MainActivity extends AppCompatActivity {
                 a.desktopUa ? "Mode mobile" : "Mode desktop",
                 "Salin URL", "Buka halaman ini di browser",
                 "Unduhan", "Bersihkan cache akun ini",
-                "Logout akun ini"};
+                "Kelola akun", "Reset posisi gelembung",
+                "Setelan app", "Logout akun ini"};
         for (String label : actions) {
             boolean enabled = true;
             if ("Mundur".equals(label)) enabled = wv.canGoBack();
@@ -9040,6 +9143,13 @@ public class MainActivity extends AppCompatActivity {
                 if (wv != null) wv.clearCache(true);
                 toast("Cache akun ini dibersihkan, login tetap aman");
                 break;
+            case "Kelola akun":
+                screen = Screen.ACCOUNTS; render(); break;
+            case "Reset posisi gelembung":
+                webBubbleX = -1; webBubbleY = -1; render();
+                toast("Posisi gelembung direset"); break;
+            case "Setelan app":
+                screen = Screen.SETTINGS; render(); break;
             case "Logout akun ini":
                 confirmLogout(a);
                 break;

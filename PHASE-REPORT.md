@@ -37,3 +37,9 @@
 - Web rombak: chrome 56dp satu baris ikon vektor, dock avatar hide-slide pegangan separuh avatar, skeleton pal.bg avatar+nama+keadaan, toolbar 5 tombol 56x48 berlabel, pill URL/rel horizontal/glyph mungil dibuang, Back tutup dock.
 - Panel ringkas maks 55% layar, header 1 baris, avatar horizontal ketuk pindah, grid ikon 3 kolom, otomasi 1 baris tap-buka, bubble 52dp snap tepi separuh sembunyi pulse hanya bekerja/izin.
 - Gate 98 checks hijau, BUILD_OK, fingerprint identik, invoke API terlarang app 0. Belum teruji HP fisik.
+
+
+## Refinement v1.1.4 — dek kaca + Setelan saja
+- Ghosting gate baseline hijau dulu (112 checks) sebelum refinement.
+- Dek bawah glass hide peek 18dp, sentuh reveal + haptic tick + wiggle rotasi ±1,4° translasi ±1,2dp siklus 220ms cap 2,5dtk, berhenti UP/CANCEL/detach/pause/reduce (border+tick), klik item, tanpa tombol menu, highlight biru hilang micro-scale.
+- Web full-bleed tetap; menu gelembung satu sheet Setelan saja. Deviasi eksplisit: semua fungsi lama tetap terenumerasi di sheet Setelan/Setelan app, bukan dihapus. Prefs live getaran/kaca hemat/tahan layar/kurangi animasi, kelola akun, reset gelembung, versi.
