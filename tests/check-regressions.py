@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1002 1.1.1 + versi 1003/1.1.2",
-          read("tests/version-floor.txt").strip().endswith("1002 1.1.1")
-          and "CODE = 1003" in read(
+    check("floor 1003 1.1.2 + versi 1004/1.1.3",
+          read("tests/version-floor.txt").strip().endswith("1003 1.1.2")
+          and "CODE = 1004" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -798,7 +798,7 @@ def main():
           "bodyTailReply" not in bridge.replace(
               "bodyTailReply", "bodyTailGone"))
     check("web chrome vektor dock skeleton tanpa glyph mungil",
-          "IconView.Kind.HOME" in main_java
+          "browserMenuAction" in main_java
           and "browserDock" in main_java
           and "webSkeleton" in main_java
           and "Menunggu proxy" in main_java
@@ -870,6 +870,38 @@ def main():
     check("menara fixture max4 ditolak",
           "Math.max(4" in tower_text.replace(
               "TowerLayoutPolicy.layout(", "Math.max(4, layout("))
+    # --- v1.1.3 Web full-bleed satu gelembung ---
+    def scan_fullbleed(src):
+        bad = []
+        for token in ("Chrome atas satu baris", "Toolbar 5 tombol",
+                      "showBrowserMenu", "pill URL"):
+            if token in src:
+                bad.append(token)
+        for label in ("HUB", "Mundur", "Maju", "Muat ulang",
+                      "Prompt cepat", "Otomasi akun ini",
+                      "Beranda Muse", "Cari di halaman",
+                      "Lanjut di akun lain (handoff)",
+                      "Broadcast prompt", "Salin URL",
+                      "Buka halaman ini di browser", "Unduhan",
+                      "Bersihkan cache akun ini", "Logout akun ini",
+                      "Ganti akun"):
+            if ('"' + label + '"') not in src:
+                bad.append("hilang:" + label)
+        for token in ("WebBubblePolicy.TARGET_DP",
+                      "WebBubblePolicy.IDLE_FADE_MS",
+                      "scheduleBubbleIdleFade",
+                      "izin menunggu",
+                      "screen != Screen.BROWSER"):
+            if token not in src:
+                bad.append("hilang:" + token)
+        return bad
+    check("full-bleed chrome absen fungsi menu utuh",
+          scan_fullbleed(main_java) == [])
+    check("full-bleed fixture chrome permanen ditolak",
+          scan_fullbleed(main_java + " Toolbar 5 tombol") != [])
+    check("full-bleed fixture fungsi hilang ditolak",
+          scan_fullbleed(main_java.replace(
+              '"Unduhan"', '"Lainnya"')) != [])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

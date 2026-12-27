@@ -60,6 +60,7 @@ if [ "$APK_ONLY" -eq 0 ]; then
     app/src/main/java/id/jek/museng/AuthStatePolicy.java \
     app/src/main/java/id/jek/museng/TowerLayoutPolicy.java \
     app/src/main/java/id/jek/museng/TeamCardPolicy.java \
+    app/src/main/java/id/jek/museng/WebBubblePolicy.java \
     tests/*Test.java
   # Auto-discover tes JVM: daftar = file *Test.java di tests/
   # (FileChooserParserTest tanpa package dijalankan terpisah).

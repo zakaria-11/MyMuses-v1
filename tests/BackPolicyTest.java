@@ -53,6 +53,18 @@ public class BackPolicyTest {
                 false, false, false, true,
                 BackPolicy.Screen.BROWSER, true, true)
                 == BackPolicy.Decision.CLOSE_DOCK);
+        check("menu gelembung tutup sebelum riwayat",
+                BackPolicy.decide(false,false,false,false,
+                BackPolicy.Screen.BROWSER,true,true,true)
+                == BackPolicy.Decision.CLOSE_DOCK);
+        check("riwayat Web sebelum HUB", BackPolicy.decide(
+                false,false,false,false,
+                BackPolicy.Screen.BROWSER,true,false,true)
+                == BackPolicy.Decision.WEB_BACK);
+        check("tanpa riwayat keluar ke HUB", BackPolicy.decide(
+                false,false,false,false,
+                BackPolicy.Screen.BROWSER,true,false,false)
+                == BackPolicy.Decision.TO_HUB);
         System.out.println("BACK_POLICY_TESTS_OK " + passed + "/" + passed);
     }
 }

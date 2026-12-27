@@ -1,4 +1,4 @@
-# My Muses v1.1.2
+# My Muses v1.1.3
 
 Manajer multi-akun Muse untuk Android. Tiap akun punya tab WebView dengan
 sesi login terisolasi, jadi pindah akun tidak perlu login ulang.
@@ -127,6 +127,12 @@ Karena package berbeda, akun perlu login sekali lagi di app ini.
   membuang tab idle; akun aktif/bekerja tidak pernah dibuang —
   akun baru antre dengan pesan jelas bila semua slot dipakai
   akun yang bekerja.
+
+## Yang baru di v1.1.3
+- Web full-bleed satu gelembung: chrome permanen atas/bawah dan bottom nav di tab Web dihapus.
+- Gelembung 52dp pudar saat idle, badge izin terbaca, seret snap tepi aman composer, keyboard peek.
+- Ketuk gelembung: identitas/status, ganti akun avatar, otomasi, navigasi, prompt, cari, handoff, broadcast, desktop/mobile, salin/buka URL, unduhan, cache, logout, HUB.
+- Back: menu tutup dulu, lalu riwayat Web, lalu HUB.
 
 ## Yang diperbaiki di v1.1.2
 

@@ -179,11 +179,14 @@ public class MainActivity extends AppCompatActivity {
     private ImeInsetsWatcher imeWatcher;
     private long lastInsetsSignature = Long.MIN_VALUE;
     // Chrome Web yang disembunyikan saat keyboard terbuka
-    // (rel panel + pill URL) agar WebView tidak nol (v4.3.3).
+    // agar WebView tidak nol (v4.3.3).
     private View browserDock;
     private View browserDockScrim;
     private View browserDockHandle;
     private int dockGeneration;
+    private int webBubbleX = -1;
+    private int webBubbleY = -1;
+    private int webBubbleGeneration;
     private View webRetry;
     private long webLoadStartedAt;
     private boolean webLoadError;
@@ -1030,9 +1033,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        // Bug Aja v4.3.0: kembali dari layar akun harus ke menu
-        // My Muses (HUB), bukan mundur riwayat chat WebView.
-        // Riwayat web hanya lewat toolbar pill Web.
+        // Full-bleed v1.1.3: Back menutup menu gelembung dulu,
+        // lalu riwayat Web, lalu keluar tab ke HUB.
         BackPolicy.Screen bs;
         switch (screen) {
             case TEAM: bs = BackPolicy.Screen.TEAM; break;
@@ -1045,13 +1047,21 @@ public class MainActivity extends AppCompatActivity {
                 crashScreenShown, locked, overlayRoot != null,
                 findBar != null
                         && findBar.getVisibility() == View.VISIBLE,
-                bs, teamHubMode, dockOpen);
+                bs, teamHubMode, dockOpen,
+                screen == Screen.BROWSER
+                        && pool.get(activeAccountId) != null
+                        && pool.get(activeAccountId).canGoBack());
         switch (d) {
             case FINISH_CRASH: finish(); break;
             case IGNORE_LOCKED: break;
             case CLOSE_OVERLAY: closeOverlay(); break;
             case CLOSE_FIND: hideFindBar(); break;
             case CLOSE_DOCK: hideDock(true); break;
+            case WEB_BACK: {
+                WebView wv = pool.get(activeAccountId);
+                if (wv != null && wv.canGoBack()) wv.goBack();
+                break;
+            }
             case TO_HUB:
                 screen = Screen.TEAM;
                 teamHubMode = true;
@@ -1232,8 +1242,9 @@ public class MainActivity extends AppCompatActivity {
         // ke descendant; render hanya mengganti isi content.
         pulseIndexCounter = 0;
         content.removeAllViews();
-        bottomNav.setVisibility(PanelLayoutPolicy.bottomNavVisible(
-                imeBottomPx) ? View.VISIBLE : View.GONE);
+        bottomNav.setVisibility(screen != Screen.BROWSER
+                && PanelLayoutPolicy.bottomNavVisible(imeBottomPx)
+                ? View.VISIBLE : View.GONE);
         refreshBottomNav();
         View screenView;
         switch (screen) {
@@ -1389,17 +1400,27 @@ public class MainActivity extends AppCompatActivity {
             boolean chrome = PanelLayoutPolicy.webChromeVisible(effIme);
             if (!chrome && dockOpen) hideDock(false);
             if (browserDockHandle != null) {
-                browserDockHandle.setVisibility(
-                        chrome ? View.VISIBLE : View.GONE);
+                // Keyboard: gelembung peek separuh + pudar, tidak
+                // menutup composer; badge tetap terbaca.
+                boolean badge = pendingApprovalByAccount
+                        .getOrDefault(activeAccountId, false);
+                int size = Ui.dp(this, WebBubblePolicy.SIZE_DP);
+                boolean left = browserDockHandle.getX()
+                        + size / 2 < root.getWidth() / 2;
+                browserDockHandle.setTranslationX(chrome ? 0
+                        : WebBubblePolicy.peekTranslationX(left, size));
+                if (anim != null) anim.fadeTo(browserDockHandle,
+                        WebBubblePolicy.alpha(false, dockOpen,
+                                !chrome, badge, !chrome));
             }
             root.setPadding(baseLeft + bars.left, baseTop + bars.top,
                     baseRight + bars.right,
                     baseBottom + PanelLayoutPolicy.rootBottomPadding(
                             bars.bottom, effIme));
             if (bottomNav != null) {
-                bottomNav.setVisibility(
-                        PanelLayoutPolicy.bottomNavVisible(effIme)
-                                ? View.VISIBLE : View.GONE);
+                bottomNav.setVisibility(screen != Screen.BROWSER
+                        && PanelLayoutPolicy.bottomNavVisible(effIme)
+                        ? View.VISIBLE : View.GONE);
             }
         });
     }
@@ -8368,6 +8389,20 @@ public class MainActivity extends AppCompatActivity {
         return box;
     }
 
+    private void scheduleBubbleIdleFade() {
+        final int gen = ++webBubbleGeneration;
+        handler.postDelayed(() -> {
+            if (gen != webBubbleGeneration || dockOpen
+                    || browserDockHandle == null
+                    || screen != Screen.BROWSER) return;
+            boolean badge = pendingApprovalByAccount
+                    .getOrDefault(activeAccountId, false);
+            if (anim != null) anim.fadeTo(browserDockHandle,
+                    WebBubblePolicy.alpha(false, false, true,
+                            badge, imeBottomPx > 0));
+        }, WebBubblePolicy.IDLE_FADE_MS);
+    }
+
     private void hideDock(boolean animate) {
         dockOpen = false;
         final int gen = ++dockGeneration;
@@ -8378,7 +8413,7 @@ public class MainActivity extends AppCompatActivity {
                 && browserDock.getVisibility() == View.VISIBLE) {
             if (animate && anim != null) {
                 final View dock = browserDock;
-                anim.slideFadeOut(dock, -Ui.dp(this, 32), () -> {
+                anim.slideFadeOut(dock, Ui.dp(this, 32), () -> {
                     if (gen == dockGeneration && !dockOpen) {
                         dock.setVisibility(View.GONE);
                     }
@@ -8387,13 +8422,16 @@ public class MainActivity extends AppCompatActivity {
                 browserDock.setVisibility(View.GONE);
             }
         }
-        if (browserDockHandle != null && imeBottomPx <= 0) {
+        if (browserDockHandle != null) {
             browserDockHandle.setVisibility(View.VISIBLE);
+            if (anim != null) anim.fadeTo(browserDockHandle, 1f);
+            scheduleBubbleIdleFade();
         }
     }
 
     private void showDock() {
         dockOpen = true;
+        webBubbleGeneration++;
         final int gen = ++dockGeneration;
         if (browserDockScrim != null) {
             browserDockScrim.setVisibility(View.VISIBLE);
@@ -8401,16 +8439,12 @@ public class MainActivity extends AppCompatActivity {
         if (browserDock != null) {
             browserDock.setVisibility(View.VISIBLE);
             if (anim != null) {
-                anim.slideFade(browserDock, -Ui.dp(this, 32));
+                anim.slideFade(browserDock, Ui.dp(this, 32));
             }
         }
-        if (browserDockHandle != null) {
-            browserDockHandle.setVisibility(View.GONE);
+        if (browserDockHandle != null && anim != null) {
+            anim.fadeTo(browserDockHandle, 1f);
         }
-        handler.postDelayed(() -> {
-            if (gen == dockGeneration && dockOpen
-                    && imeBottomPx <= 0) hideDock(true);
-        }, 2500);
     }
 
     private void updateWebSkeleton(String state) {
@@ -8446,78 +8480,123 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private View menuRow(String label, String sub,
+                         View.OnClickListener click) {
+        LinearLayout row = Ui.row(this);
+        row.setMinimumHeight(Ui.dp(this, 48));
+        row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6),
+                Ui.dp(this, 12), Ui.dp(this, 6));
+        row.setBackground(Ui.ripple(0x00000000, 0, 12, this,
+                (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
+        LinearLayout tt = Ui.column(this);
+        tt.addView(Ui.text(this, label, 14, pal.text, false));
+        if (sub != null && !sub.isEmpty()) {
+            tt.addView(Ui.text(this, sub, 12, pal.muted, false));
+        }
+        row.addView(tt, Ui.weight());
+        row.setContentDescription(label);
+        row.setOnClickListener(click);
+        return row;
+    }
+
     private View renderBrowser() {
         Store.Account a = store.byId(activeAccountId);
-        LinearLayout col = Ui.column(this);
-        col.setBackgroundColor(pal.bg);
+        FrameLayout col = new FrameLayout(this);
+        col.setBackgroundColor(opaque(pal.bg));
         if (a == null) {
             col.addView(Ui.text(this, "Akun tidak ditemukan", 16,
                     pal.text, true));
             return col;
         }
         dockOpen = false;
-        // Chrome atas satu baris 56dp: HUB vektor 48, avatar +
-        // nama/status ketuk dock, chip Auto 48, menu 48. Pill URL,
-        // rel horizontal, duplikat reload/menu/Ganti dibuang.
-        LinearLayout bar = Ui.row(this);
-        bar.setMinimumHeight(Ui.dp(this, 56));
-        bar.setBackgroundColor(
-                (0x33 << 24) | (a.color & 0x00FFFFFF));
-        bar.setPadding(Ui.dp(this, 4), Ui.dp(this, 4),
-                Ui.dp(this, 4), Ui.dp(this, 4));
-        bar.addView(iconButton(IconView.Kind.HOME, "HUB",
-                pal.accent, v -> {
-                    screen = Screen.TEAM;
-                    teamHubMode = true;
-                    render();
-                }));
-        LinearLayout identity = Ui.row(this);
-        identity.setMinimumHeight(Ui.dp(this, 48));
-        identity.setContentDescription(
-                "Ganti akun, akun aktif " + a.name);
-        identity.addView(ringAvatar(a, 34));
-        LinearLayout texts = Ui.column(this);
-        texts.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 4), 0);
-        texts.addView(Ui.text(this, a.name, 15, pal.text, true));
-        browserStatus = Ui.text(this, statusText(a), 12,
-                statusColor(a), false);
-        texts.addView(browserStatus);
-        identity.addView(texts);
-        identity.setOnClickListener(v -> showDock());
-        bar.addView(identity, Ui.weight());
-        boolean autoOn = anyAutomation(a);
-        autoChip = Ui.text(this,
-                autoOn ? "Auto ON" : "Auto OFF", 11,
-                autoOn ? pal.onAccent : pal.muted, true);
-        autoChip.setGravity(Gravity.CENTER);
-        autoChip.setMinimumHeight(Ui.dp(this, 48));
-        autoChip.setMinimumWidth(Ui.dp(this, 64));
-        autoChip.setBackground(Ui.rounded(
-                autoOn ? pal.accent : pal.surfaceAlt,
-                pal.border, 20, this));
-        autoChip.setPadding(Ui.dp(this, 10), Ui.dp(this, 5),
-                Ui.dp(this, 10), Ui.dp(this, 5));
-        autoChip.setOnClickListener(
-                v -> showAutomationDialog(a));
-        bar.addView(autoChip);
-        bar.addView(iconButton(IconView.Kind.MENU, "Menu",
-                pal.text, v -> showBrowserMenu(v, a)));
-        col.addView(bar);
-        View colorStrip = new View(this);
-        colorStrip.setBackgroundColor(a.color);
-        col.addView(colorStrip, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 2)));
+        // Full-bleed v1.1.3: tanpa chrome permanen atas/bawah.
+        // Satu gelembung 52dp membuka menu ringkas; semua fungsi
+        // lama terjangkau dari menu itu.
+        WebView wv = getOrCreateWebView(a);
+        wv.setBackgroundColor(opaque(pal.bg));
+        wv.setFindListener((activeMatchOrdinal, numberOfMatches,
+                isDoneCounting) -> {
+            if (findCount != null && isDoneCounting) {
+                findCount.setText(numberOfMatches == 0
+                        ? "0 hasil"
+                        : (activeMatchOrdinal + 1) + "/"
+                                + numberOfMatches);
+            }
+        });
+        try { wv.onResume(); } catch (Throwable ignored) { }
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int floorPx = Ui.dp(this, PanelLayoutPolicy.MIN_WEB_HEIGHT_DP);
+        wv.setMinimumHeight(Math.min(floorPx,
+                PanelLayoutPolicy.contentHeight(screenH, 0,
+                        imeBottomPx, 0, false, floorPx)));
+        FrameLayout webWrap = new FrameLayout(this);
+        webWrap.setClickable(false);
+        webWrap.setFocusable(false);
+        webWrap.setBackgroundColor(opaque(pal.bg));
+        attach(webWrap, wv, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        // Skeleton overlay pal.bg bukan layar hitam; pasif sentuh.
+        LinearLayout skeleton = Ui.column(this);
+        skeleton.setClickable(
+                WebScrollPolicy.overlayConsumesTouch(false));
+        skeleton.setFocusable(false);
+        skeleton.setGravity(Gravity.CENTER);
+        skeleton.setBackgroundColor(opaque(pal.bg));
+        skeleton.addView(ringAvatar(a, 50));
+        TextView skName = Ui.text(this, a.name, 18, pal.text, true);
+        skName.setGravity(Gravity.CENTER);
+        skName.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
+        skeleton.addView(skName);
+        boolean needsLogin = "logged_out".equals(a.authState)
+                || "needs_auth".equals(a.botState);
+        boolean waitingProxy = pendingProxyRule != null
+                || pendingProxyLoadIds.contains(a.id);
+        String initialState = needsLogin ? "Perlu login"
+                : waitingProxy ? "Menunggu proxy…"
+                : wv.getUrl() == null ? "Memuat…" : "";
+        webSkeletonState = Ui.text(this, initialState, 14,
+                pal.muted, false);
+        webSkeletonState.setGravity(Gravity.CENTER);
+        skeleton.addView(webSkeletonState);
+        MaterialButton retry = ghostButton("Coba lagi");
+        retry.setMinHeight(Ui.dp(this, 48));
+        LinearLayout.LayoutParams retryLp =
+                new LinearLayout.LayoutParams(
+                        Ui.dp(this, WebLoadPolicy.retryWidthDp(200)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        retryLp.topMargin = Ui.dp(this, 12);
+        retry.setLayoutParams(retryLp);
+        retry.setVisibility(View.GONE);
+        webRetry = retry;
+        retry.setOnClickListener(v -> {
+            updateWebSkeleton("Memuat…");
+            WebView live = pool.get(a.id);
+            if (live != null) live.reload();
+        });
+        skeleton.addView(retry);
+        skeleton.setElevation(Ui.dp(this, WebLoadPolicy.Z_SKELETON));
+        skeleton.setVisibility(initialState.isEmpty()
+                ? View.GONE : View.VISIBLE);
+        webSkeleton = skeleton;
+        webLoadState = initialState;
+        attach(webWrap, skeleton, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        // Progress reload 3dp overlay atas, bukan chrome permanen.
         progressBar = new LinearProgressIndicator(this);
         progressBar.setMax(100);
         progressBar.setIndicatorColor(a.color);
         progressBar.setVisibility(View.GONE);
-        col.addView(progressBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 3)));
-        if ("logged_out".equals(a.authState)
-                || "needs_auth".equals(a.botState)) {
+        progressBar.setElevation(Ui.dp(this, WebLoadPolicy.Z_PROGRESS));
+        FrameLayout.LayoutParams progLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 3));
+        progLp.gravity = Gravity.TOP;
+        attach(webWrap, progressBar, progLp);
+        // Banner login ulang overlay atas hanya bila nyata.
+        if (needsLogin) {
             LinearLayout banner = Ui.row(this);
-            banner.setBackgroundColor((0x33 << 24)
-                    | (pal.danger & 0x00FFFFFF));
+            banner.setBackgroundColor(opaque(pal.surface));
             banner.setPadding(Ui.dp(this, 12), Ui.dp(this, 8),
                     Ui.dp(this, 12), Ui.dp(this, 8));
             banner.addView(Ui.text(this,
@@ -8526,14 +8605,23 @@ public class MainActivity extends AppCompatActivity {
             MaterialButton relogin = primaryButton("Login ulang");
             relogin.setMinHeight(Ui.dp(this, 48));
             relogin.setOnClickListener(v -> {
-                WebView wv = pool.get(a.id);
-                if (wv != null) wv.loadUrl(HOME_URL);
+                WebView live = pool.get(a.id);
+                if (live != null) live.loadUrl(HOME_URL);
             });
             banner.addView(relogin);
-            col.addView(banner);
+            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            blp.gravity = Gravity.TOP;
+            blp.topMargin = Ui.dp(this, 8);
+            blp.leftMargin = Ui.dp(this, 8);
+            blp.rightMargin = Ui.dp(this, 8);
+            attach(webWrap, banner, blp);
         }
+        // Broadcast/diskusi overlay bawah di atas composer.
+        LinearLayout taskBar = Ui.column(this);
+        taskBar.setBackgroundColor(opaque(pal.surface));
         broadcastBar = Ui.row(this);
-        broadcastBar.setBackgroundColor(pal.surfaceAlt);
         broadcastBar.setPadding(Ui.dp(this, 12), Ui.dp(this, 8),
                 Ui.dp(this, 12), Ui.dp(this, 8));
         if (broadcastIndex >= 0
@@ -8564,10 +8652,9 @@ public class MainActivity extends AppCompatActivity {
         } else {
             broadcastBar.setVisibility(View.GONE);
         }
-        col.addView(broadcastBar);
+        taskBar.addView(broadcastBar);
         if (discussionRunning) {
             LinearLayout discBar = Ui.row(this);
-            discBar.setBackgroundColor(pal.surfaceAlt);
             discBar.setPadding(Ui.dp(this, 12), Ui.dp(this, 8),
                     Ui.dp(this, 12), Ui.dp(this, 8));
             discussionBarText = Ui.text(this, discStatus, 13,
@@ -8579,21 +8666,27 @@ public class MainActivity extends AppCompatActivity {
             stopDisc.setOnClickListener(
                     v -> stopDiscussionByUser());
             discBar.addView(stopDisc);
-            col.addView(discBar);
+            taskBar.addView(discBar);
         } else {
             discussionBarText = null;
         }
+        FrameLayout.LayoutParams taskLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        taskLp.gravity = Gravity.BOTTOM;
+        taskLp.bottomMargin = Ui.dp(this,
+                WebBubblePolicy.COMPOSER_RESERVE_DP);
+        attach(webWrap, taskBar, taskLp);
+        // Bilah cari overlay atas, hanya saat dibuka dari menu.
         findBar = Ui.row(this);
-        findBar.setBackgroundColor(pal.surface);
+        findBar.setBackgroundColor(opaque(pal.surface));
         findBar.setPadding(Ui.dp(this, 10), Ui.dp(this, 6),
                 Ui.dp(this, 10), Ui.dp(this, 6));
         findInput = input("Cari di halaman…", "", false);
         findInput.setSingleLine(true);
         findInput.setMinimumHeight(Ui.dp(this, 48));
-        LinearLayout.LayoutParams filp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        filp.bottomMargin = 0;
-        findInput.setLayoutParams(filp);
+        findInput.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         findInput.addTextChangedListener(
                 new android.text.TextWatcher() {
                     public void beforeTextChanged(CharSequence s,
@@ -8602,9 +8695,9 @@ public class MainActivity extends AppCompatActivity {
                             int y, int z) { }
                     public void afterTextChanged(
                             android.text.Editable s) {
-                        WebView wv = pool.get(activeAccountId);
-                        if (wv != null) {
-                            wv.findAllAsync(s.toString());
+                        WebView live = pool.get(activeAccountId);
+                        if (live != null) {
+                            live.findAllAsync(s.toString());
                         }
                     }
                 });
@@ -8613,103 +8706,27 @@ public class MainActivity extends AppCompatActivity {
         findBar.addView(findCount);
         findBar.addView(iconButton(IconView.Kind.BACK, "Sebelumnya",
                 pal.text, v -> {
-                    WebView wv = pool.get(activeAccountId);
-                    if (wv != null) wv.findNext(false);
+                    WebView live = pool.get(activeAccountId);
+                    if (live != null) live.findNext(false);
                 }));
         findBar.addView(iconButton(IconView.Kind.FORWARD,
                 "Berikutnya", pal.text, v -> {
-                    WebView wv = pool.get(activeAccountId);
-                    if (wv != null) wv.findNext(true);
+                    WebView live = pool.get(activeAccountId);
+                    if (live != null) live.findNext(true);
                 }));
         findBar.addView(iconButton(IconView.Kind.CLOSE, "Tutup cari",
                 pal.muted, v -> hideFindBar()));
         findBar.setVisibility(View.GONE);
-        col.addView(findBar);
-
-        WebView wv = getOrCreateWebView(a);
-        wv.setBackgroundColor(opaque(pal.bg));
-        wv.setFindListener((activeMatchOrdinal, numberOfMatches,
-                isDoneCounting) -> {
-            if (findCount != null && isDoneCounting) {
-                findCount.setText(numberOfMatches == 0
-                        ? "0 hasil"
-                        : (activeMatchOrdinal + 1) + "/"
-                                + numberOfMatches);
-            }
-        });
-        try { wv.onResume(); } catch (Throwable ignored) { }
-        int screenH = getResources().getDisplayMetrics().heightPixels;
-        int floorPx = Ui.dp(this, PanelLayoutPolicy.MIN_WEB_HEIGHT_DP);
-        wv.setMinimumHeight(Math.min(floorPx,
-                PanelLayoutPolicy.contentHeight(screenH, 0,
-                        imeBottomPx, 0, false, floorPx)));
-        FrameLayout webWrap = new FrameLayout(this);
-        webWrap.setClickable(false);
-        webWrap.setFocusable(false);
-        webWrap.setBackgroundColor(opaque(pal.bg));
-        webWrap.setMinimumHeight(
-                Ui.dp(this, PanelLayoutPolicy.MIN_WEB_HEIGHT_DP));
-        attach(webWrap, wv, new FrameLayout.LayoutParams(
+        FrameLayout.LayoutParams findLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        // Skeleton overlay pal.bg: bukan layar hitam blank.
-        // Sembunyi saat halaman selesai/commit; alpha WebView
-        // tidak pernah dianimasikan.
-        LinearLayout skeleton = Ui.column(this);
-        // Overlay visual MATCH_PARENT tidak mengonsumsi sentuhan
-        // di luar tombol Coba lagi: swipe/long-press diteruskan
-        // ke WebView di bawahnya (WebScrollPolicy, v1.1.1).
-        skeleton.setClickable(
-                WebScrollPolicy.overlayConsumesTouch(false));
-        skeleton.setFocusable(false);
-        skeleton.setGravity(Gravity.CENTER);
-        skeleton.setBackgroundColor(opaque(pal.bg));
-        skeleton.addView(ringAvatar(a, 50));
-        TextView skName = Ui.text(this, a.name, 18, pal.text, true);
-        skName.setGravity(Gravity.CENTER);
-        skName.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
-        skeleton.addView(skName);
-        boolean needsLogin = "logged_out".equals(a.authState)
-                || "needs_auth".equals(a.botState);
-        boolean waitingProxy = pendingProxyRule != null
-                || pendingProxyLoadIds.contains(a.id);
-        String initialState = needsLogin ? "Perlu login"
-                : waitingProxy ? "Menunggu proxy…"
-                : wv.getUrl() == null ? "Memuat…"
-                : "";
-        webSkeletonState = Ui.text(this, initialState, 14,
-                pal.muted, false);
-        webSkeletonState.setGravity(Gravity.CENTER);
-        skeleton.addView(webSkeletonState);
-        MaterialButton retry = ghostButton("Coba lagi");
-        retry.setMinHeight(Ui.dp(this, 48));
-        int retryDp = WebLoadPolicy.retryWidthDp(200);
-        LinearLayout.LayoutParams retryLp =
-                new LinearLayout.LayoutParams(Ui.dp(this, retryDp),
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-        retryLp.topMargin = Ui.dp(this, 12);
-        retry.setLayoutParams(retryLp);
-        retry.setVisibility(View.GONE);
-        webRetry = retry;
-        retry.setOnClickListener(v -> {
-            updateWebSkeleton("Memuat…");
-            WebView live = pool.get(a.id);
-            if (live != null) live.reload();
-        });
-        skeleton.addView(retry);
-        skeleton.setElevation(Ui.dp(this, WebLoadPolicy.Z_SKELETON));
-        skeleton.setVisibility(initialState.isEmpty()
-                ? View.GONE : View.VISIBLE);
-        webSkeleton = skeleton;
-        webLoadState = initialState;
-        attach(webWrap, skeleton, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT));
-        // Scrim dock alpha .35 klik tutup (Z_SCRIM < Z_DOCK).
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        findLp.gravity = Gravity.TOP;
+        attach(webWrap, findBar, findLp);
+        // Scrim menu klik tutup.
         View scrim = new View(this);
         scrim.setBackgroundColor(0x59000000);
         scrim.setClickable(true);
-        scrim.setContentDescription("Tutup dock ganti akun");
+        scrim.setContentDescription("Tutup menu gelembung");
         scrim.setOnClickListener(v -> hideDock(true));
         scrim.setVisibility(View.GONE);
         scrim.setElevation(Ui.dp(this, WebLoadPolicy.Z_SCRIM));
@@ -8717,167 +8734,228 @@ public class MainActivity extends AppCompatActivity {
         attach(webWrap, scrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        // Dock avatar hide-slide overlay kiri, sepertiga atas:
-        // tidak menutup composer di bawah.
-        LinearLayout dock = Ui.column(this);
-        dock.setBackground(Ui.rounded(pal.surface, pal.border,
-                16, this));
-        dock.setElevation(Ui.dp(this, WebLoadPolicy.Z_DOCK));
-        dock.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
+        // Menu ringkas gelembung: identitas, ganti akun, semua
+        // fungsi chrome/menu lama terenumerasi di sini.
+        android.widget.ScrollView menuScroll =
+                new android.widget.ScrollView(this);
+        menuScroll.setBackground(Ui.rounded(opaque(pal.surface),
+                pal.border, 20, this));
+        menuScroll.setElevation(Ui.dp(this, WebLoadPolicy.Z_DOCK));
+        LinearLayout menu = Ui.column(this);
+        menu.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
                 Ui.dp(this, 8), Ui.dp(this, 8));
+        LinearLayout identity = Ui.row(this);
+        identity.setMinimumHeight(Ui.dp(this, 56));
+        identity.setPadding(Ui.dp(this, 8), Ui.dp(this, 4),
+                Ui.dp(this, 8), Ui.dp(this, 4));
+        identity.addView(ringAvatar(a, 40));
+        LinearLayout texts = Ui.column(this);
+        texts.setPadding(Ui.dp(this, 10), 0, 0, 0);
+        texts.addView(Ui.text(this, a.name, 16, pal.text, true));
+        browserStatus = Ui.text(this, statusText(a) + " · "
+                + (anyAutomation(a) ? "Auto ON" : "Auto OFF"),
+                12, statusColor(a), false);
+        texts.addView(browserStatus);
+        identity.addView(texts, Ui.weight());
+        menu.addView(identity);
+        autoChip = Ui.text(this,
+                anyAutomation(a) ? "Auto ON" : "Auto OFF", 11,
+                anyAutomation(a) ? pal.onAccent : pal.muted, true);
+        autoChip.setGravity(Gravity.CENTER);
+        autoChip.setMinimumHeight(Ui.dp(this, 48));
+        autoChip.setBackground(Ui.rounded(
+                anyAutomation(a) ? pal.accent : pal.surfaceAlt,
+                pal.border, 20, this));
+        autoChip.setOnClickListener(v -> {
+            hideDock(true);
+            showAutomationDialog(a);
+        });
+        menu.addView(autoChip);
+        menu.addView(Ui.text(this, "Ganti akun", 12, pal.muted, true));
+        android.widget.HorizontalScrollView avatarScroll =
+                new android.widget.HorizontalScrollView(this);
+        avatarScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout avatarRow = Ui.row(this);
         for (Store.Account acc : store.accounts) {
             boolean active = acc.id.equals(a.id);
-            LinearLayout row = Ui.row(this);
-            row.setMinimumHeight(Ui.dp(this, 64));
-            row.setPadding(Ui.dp(this, 6), Ui.dp(this, 6),
-                    Ui.dp(this, 6), Ui.dp(this, 6));
-            row.setBackground(Ui.ripple(
-                    active ? pal.surfaceAlt : 0x00000000,
-                    active ? acc.color : 0, 12, this,
-                    (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
-            row.setContentDescription("Pindah ke akun " + acc.name
+            LinearLayout cell = Ui.column(this);
+            cell.setGravity(Gravity.CENTER);
+            cell.setMinimumWidth(Ui.dp(this, 64));
+            cell.setMinimumHeight(Ui.dp(this, 72));
+            cell.setContentDescription("Pindah ke akun " + acc.name
                     + ", " + towerStatus(acc));
-            View av = ringAvatar(acc, 38);
-            if (active) {
-                av.setScaleX(1.06f);
-                av.setScaleY(1.06f);
-            }
-            row.addView(av);
-            LinearLayout tt = Ui.column(this);
-            tt.setPadding(Ui.dp(this, 8), 0, 0, 0);
-            tt.addView(Ui.text(this, acc.name, 14, pal.text, active));
-            tt.addView(Ui.text(this, towerStatus(acc), 12,
-                    statusColor(acc), false));
-            row.addView(tt, Ui.weight());
-            row.setOnClickListener(v -> {
+            View av = ringAvatar(acc, 40);
+            if (active) { av.setScaleX(1.06f); av.setScaleY(1.06f); }
+            cell.addView(av);
+            TextView nm = Ui.text(this, acc.name, 11,
+                    active ? pal.text : pal.muted, active);
+            nm.setGravity(Gravity.CENTER);
+            nm.setMaxLines(1);
+            cell.addView(nm);
+            cell.addView(Ui.statusDot(this, statusColor(acc), 8));
+            cell.setOnClickListener(v -> {
                 hideDock(true);
                 if (!acc.id.equals(activeAccountId)) {
                     updateWebSkeleton("Memuat " + acc.name + "…");
                     openAccount(acc.id);
                 }
             });
-            dock.addView(row);
+            avatarRow.addView(cell);
         }
-        dock.setVisibility(View.GONE);
-        browserDock = dock;
-        FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
-                Ui.dp(this, 184),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        dockLp.gravity = Gravity.TOP | Gravity.START;
-        dockLp.topMargin = Ui.dp(this, 12);
-        dockLp.leftMargin = Ui.dp(this, 8);
-        attach(webWrap, dock, dockLp);
-        // Pegangan 18dp separuh avatar aktif + lampu + chevron.
-        LinearLayout handle = Ui.row(this);
-        handle.setMinimumHeight(Ui.dp(this, 56));
-        handle.setBackground(Ui.rounded(pal.surface, pal.border,
-                16, this));
-        handle.setElevation(Ui.dp(this, WebLoadPolicy.Z_BUBBLE));
-        handle.setContentDescription(
-                "Buka dock ganti akun, akun aktif " + a.name);
-        View halfAv = ringAvatar(a, 36);
-        halfAv.setTranslationX(-Ui.dp(this, 14));
-        handle.addView(halfAv);
-        handle.addView(Ui.statusDot(this, statusColor(a), 10));
-        handle.addView(new IconView(this,
-                IconView.Kind.CHEVRON_RIGHT, pal.accent),
-                new LinearLayout.LayoutParams(Ui.dp(this, 20),
-                        Ui.dp(this, 20)));
-        handle.setOnClickListener(v -> showDock());
-        handle.setOnTouchListener(new View.OnTouchListener() {
-            private float downX;
-            @Override
-            public boolean onTouch(View v,
-                    android.view.MotionEvent e) {
-                if (e.getAction()
-                        == android.view.MotionEvent.ACTION_DOWN) {
-                    downX = e.getX();
-                    return true;
-                }
-                if (e.getAction()
-                        == android.view.MotionEvent.ACTION_UP) {
-                    if (e.getX() - downX > Ui.dp(
-                            MainActivity.this, 18)
-                            || Math.abs(e.getX() - downX)
-                                    <= Ui.dp(MainActivity.this, 18)) {
-                        showDock();
-                    }
-                    return true;
-                }
-                return true;
-            }
-        });
-        browserDockHandle = handle;
-        handle.setVisibility(imeBottomPx > 0
-                ? View.GONE : View.VISIBLE);
-        FrameLayout.LayoutParams handleLp =
-                new FrameLayout.LayoutParams(
-                        Ui.dp(this, 72), Ui.dp(this, 56));
-        handleLp.gravity = Gravity.TOP | Gravity.START;
-        handleLp.topMargin = Ui.dp(this, 72);
-        attach(webWrap, handle, handleLp);
-        // Toolbar 5 tombol vektor + label, target 56x48.
-        LinearLayout toolbar = Ui.row(this);
-        toolbar.setBackground(Ui.rounded(pal.surface, pal.border,
-                24, this));
-        toolbar.setElevation(Ui.dp(this, WebLoadPolicy.Z_PROGRESS));
-        toolbar.setPadding(Ui.dp(this, 6), Ui.dp(this, 4),
-                Ui.dp(this, 6), Ui.dp(this, 4));
-        Object[][] tools = {
-                {IconView.Kind.BACK, "Mundur"},
-                {IconView.Kind.FORWARD, "Maju"},
-                {IconView.Kind.REFRESH, "Muat ulang"},
-                {IconView.Kind.PROMPT, "Prompt"},
-                {IconView.Kind.MENU, "Menu"},
-        };
-        for (Object[] tool : tools) {
-            String label = (String) tool[1];
+        avatarScroll.addView(avatarRow);
+        menu.addView(avatarScroll);
+        String[] actions = {
+                "HUB", "Mundur", "Maju", "Muat ulang", "Prompt cepat",
+                "Otomasi akun ini", "Beranda Muse", "Cari di halaman",
+                "Lanjut di akun lain (handoff)", "Broadcast prompt",
+                a.desktopUa ? "Mode mobile" : "Mode desktop",
+                "Salin URL", "Buka halaman ini di browser",
+                "Unduhan", "Bersihkan cache akun ini",
+                "Logout akun ini"};
+        for (String label : actions) {
             boolean enabled = true;
             if ("Mundur".equals(label)) enabled = wv.canGoBack();
             if ("Maju".equals(label)) enabled = wv.canGoForward();
-            View btn = iconButton((IconView.Kind) tool[0], label,
-                    enabled ? pal.text : pal.muted, v -> {
-                        WebView live = pool.get(a.id);
-                        switch (label) {
-                            case "Mundur":
-                                if (live != null && live.canGoBack()) {
-                                    live.goBack();
-                                }
-                                break;
-                            case "Maju":
-                                if (live != null
-                                        && live.canGoForward()) {
-                                    live.goForward();
-                                }
-                                break;
-                            case "Muat ulang":
-                                updateWebSkeleton("Memuat…");
-                                if (live != null) live.reload();
-                                break;
-                            case "Prompt":
-                                screen = Screen.PROMPTS;
-                                render();
-                                break;
-                            default:
-                                showBrowserMenu(v, a);
-                                break;
-                        }
+            View row = menuRow(label,
+                    enabled ? "" : "Tidak tersedia", v -> {
+                        hideDock(true);
+                        browserMenuAction(label, a);
                     });
-            btn.setMinimumWidth(Ui.dp(this, 56));
-            btn.setMinimumHeight(Ui.dp(this, 48));
-            btn.setEnabled(enabled);
-            btn.setAlpha(enabled ? 1f : 0.45f);
-            toolbar.addView(btn);
+            row.setEnabled(enabled);
+            row.setAlpha(enabled ? 1f : 0.45f);
+            menu.addView(row);
         }
-        FrameLayout.LayoutParams toolLp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        toolLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        toolLp.bottomMargin = Ui.dp(this, 14);
-        toolbar.setLayoutParams(toolLp);
-        attach(webWrap, toolbar);
-        col.addView(webWrap, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        menuScroll.addView(menu);
+        menuScroll.setVisibility(View.GONE);
+        browserDock = menuScroll;
+        int menuW = Math.min(Ui.dp(this, 320),
+                getResources().getDisplayMetrics().widthPixels
+                        - Ui.dp(this, 24));
+        FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(
+                menuW, ViewGroup.LayoutParams.WRAP_CONTENT);
+        menuLp.gravity = Gravity.TOP | Gravity.END;
+        menuLp.topMargin = Ui.dp(this, 12);
+        menuLp.rightMargin = Ui.dp(this, 8);
+        attach(webWrap, menuScroll, menuLp);
+        // Satu gelembung 52dp: avatar + lampu + badge izin.
+        FrameLayout bubble = new FrameLayout(this);
+        bubble.setMinimumWidth(Ui.dp(this, WebBubblePolicy.TARGET_DP));
+        bubble.setMinimumHeight(Ui.dp(this, WebBubblePolicy.TARGET_DP));
+        bubble.setBackground(Ui.rounded(opaque(pal.surface),
+                a.color, 26, this));
+        bubble.setElevation(Ui.dp(this, WebLoadPolicy.Z_BUBBLE));
+        boolean badge = pendingApprovalByAccount
+                .getOrDefault(a.id, false);
+        bubble.setContentDescription("Menu Web, akun aktif " + a.name
+                + (badge ? ", izin menunggu" : ""));
+        View bubbleAvatar = ringAvatar(a, 40);
+        FrameLayout.LayoutParams avLp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 40), Ui.dp(this, 40));
+        avLp.gravity = Gravity.CENTER;
+        bubble.addView(bubbleAvatar, avLp);
+        View dot = Ui.statusDot(this, statusColor(a), 10);
+        FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(
+                Ui.dp(this, 10), Ui.dp(this, 10));
+        dotLp.gravity = Gravity.BOTTOM | Gravity.END;
+        dotLp.rightMargin = Ui.dp(this, 4);
+        dotLp.bottomMargin = Ui.dp(this, 4);
+        bubble.addView(dot, dotLp);
+        if (badge) {
+            TextView badgeView = Ui.text(this, "!", 12,
+                    0xFFFFFFFF, true);
+            badgeView.setGravity(Gravity.CENTER);
+            badgeView.setBackground(Ui.circle(pal.danger));
+            FrameLayout.LayoutParams badgeLp =
+                    new FrameLayout.LayoutParams(
+                            Ui.dp(this, 20), Ui.dp(this, 20));
+            badgeLp.gravity = Gravity.TOP | Gravity.END;
+            bubble.addView(badgeView, badgeLp);
+            if (anim != null) anim.pop(badgeView);
+        }
+        bubble.setOnTouchListener(new View.OnTouchListener() {
+            private float downRawX, downRawY, startX, startY;
+            private boolean moved;
+            @Override
+            public boolean onTouch(View v,
+                    android.view.MotionEvent e) {
+                int size = Ui.dp(MainActivity.this,
+                        WebBubblePolicy.SIZE_DP);
+                int margin = Ui.dp(MainActivity.this,
+                        WebBubblePolicy.EDGE_MARGIN_DP);
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        webBubbleGeneration++;
+                        if (anim != null) anim.fadeTo(v, 1f);
+                        downRawX = e.getRawX();
+                        downRawY = e.getRawY();
+                        startX = v.getX();
+                        startY = v.getY();
+                        moved = false;
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - downRawX;
+                        float dy = e.getRawY() - downRawY;
+                        if (Math.abs(dx) + Math.abs(dy)
+                                > Ui.dp(MainActivity.this, 8)) {
+                            moved = true;
+                        }
+                        if (moved && webWrap.getWidth() > 0) {
+                            v.setX(WebBubblePolicy.clampX(
+                                    Math.round(startX + dx),
+                                    webWrap.getWidth(), size, margin));
+                            v.setY(WebBubblePolicy.clampY(
+                                    Math.round(startY + dy),
+                                    webWrap.getHeight(), size, margin,
+                                    Ui.dp(MainActivity.this,
+                                            WebBubblePolicy
+                                                    .COMPOSER_RESERVE_DP)));
+                        }
+                        return true;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        if (moved && webWrap.getWidth() > 0) {
+                            int snapped = WebBubblePolicy.snapX(
+                                    Math.round(v.getX()),
+                                    webWrap.getWidth(), size, margin);
+                            v.setX(snapped);
+                            webBubbleX = snapped;
+                            webBubbleY = Math.round(v.getY());
+                            scheduleBubbleIdleFade();
+                        } else if (e.getActionMasked()
+                                == android.view.MotionEvent.ACTION_UP) {
+                            if (dockOpen) hideDock(true);
+                            else showDock();
+                        }
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+        browserDockHandle = bubble;
+        int bubbleSize = Ui.dp(this, WebBubblePolicy.SIZE_DP);
+        FrameLayout.LayoutParams bubbleLp = new FrameLayout.LayoutParams(
+                bubbleSize, bubbleSize);
+        bubbleLp.gravity = Gravity.TOP | Gravity.START;
+        attach(webWrap, bubble, bubbleLp);
+        webWrap.post(() -> {
+            int margin = Ui.dp(this, WebBubblePolicy.EDGE_MARGIN_DP);
+            int x = webBubbleX >= 0 ? webBubbleX
+                    : Math.max(margin,
+                            webWrap.getWidth() - bubbleSize - margin);
+            int y = webBubbleY >= 0 ? webBubbleY
+                    : Ui.dp(this, 72);
+            bubble.setX(WebBubblePolicy.clampX(x,
+                    webWrap.getWidth(), bubbleSize, margin));
+            bubble.setY(WebBubblePolicy.clampY(y,
+                    webWrap.getHeight(), bubbleSize, margin,
+                    Ui.dp(this, WebBubblePolicy.COMPOSER_RESERVE_DP)));
+            scheduleBubbleIdleFade();
+        });
+        col.addView(webWrap, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         return col;
     }
 
@@ -8887,74 +8965,85 @@ public class MainActivity extends AppCompatActivity {
         if (wv != null) wv.clearMatches();
     }
 
-    private void showBrowserMenu(View anchor, Store.Account a) {
-        PopupMenu menu = new PopupMenu(this, anchor);
-        menu.getMenu().add("Otomasi akun ini");
-        menu.getMenu().add("Beranda Muse");
-        menu.getMenu().add("Cari di halaman");
-        menu.getMenu().add("Prompt cepat");
-        menu.getMenu().add("Lanjut di akun lain (handoff)");
-        menu.getMenu().add("Broadcast prompt");
-        menu.getMenu().add(a.desktopUa ? "Mode mobile" : "Mode desktop");
-        menu.getMenu().add("Salin URL");
-        menu.getMenu().add("Buka halaman ini di browser");
-        menu.getMenu().add("Bersihkan cache akun ini");
-        menu.getMenu().add("Logout akun ini");
-        menu.setOnMenuItemClickListener(item -> {
-            String t = String.valueOf(item.getTitle());
-            WebView wv = pool.get(a.id);
-            switch (t) {
-                case "Otomasi akun ini":
-                    showAutomationDialog(a);
-                    break;
-                case "Beranda Muse":
-                    if (wv != null) wv.loadUrl(HOME_URL);
-                    break;
-                case "Cari di halaman":
-                    if (findBar != null) {
-                        findBar.setVisibility(View.VISIBLE);
-                        findInput.requestFocus();
-                    }
-                    break;
-                case "Prompt cepat":
-                    screen = Screen.PROMPTS;
-                    render();
-                    break;
-                case "Lanjut di akun lain (handoff)":
-                    startHandoff(a);
-                    break;
-                case "Broadcast prompt":
-                    showBroadcastDialog("");
-                    break;
-                case "Mode desktop": case "Mode mobile":
-                    a.desktopUa = !a.desktopUa;
-                    store.saveAccounts();
-                    applyUserAgent(a);
-                    toast(a.desktopUa ? "Mode desktop aktif" : "Mode mobile aktif");
-                    break;
-                case "Salin URL": {
-                    String url = wv != null && wv.getUrl() != null ? wv.getUrl() : HOME_URL;
-                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("URL", url));
-                    toast("URL disalin");
-                    break;
+    private void browserMenuAction(String t, Store.Account a) {
+        WebView wv = pool.get(a.id);
+        switch (t) {
+            case "HUB":
+                screen = Screen.TEAM;
+                teamHubMode = true;
+                render();
+                break;
+            case "Mundur":
+                if (wv != null && wv.canGoBack()) wv.goBack();
+                break;
+            case "Maju":
+                if (wv != null && wv.canGoForward()) wv.goForward();
+                break;
+            case "Muat ulang":
+                updateWebSkeleton("Memuat…");
+                if (wv != null) wv.reload();
+                break;
+            case "Otomasi akun ini":
+                showAutomationDialog(a);
+                break;
+            case "Beranda Muse":
+                if (wv != null) wv.loadUrl(HOME_URL);
+                break;
+            case "Cari di halaman":
+                if (findBar != null) {
+                    findBar.setVisibility(View.VISIBLE);
+                    findInput.requestFocus();
                 }
-                case "Buka halaman ini di browser": {
-                    String url = wv != null && wv.getUrl() != null ? wv.getUrl() : HOME_URL;
-                    openExternalIntent(Uri.parse(url));
-                    break;
-                }
-                case "Bersihkan cache akun ini":
-                    if (wv != null) wv.clearCache(true);
-                    toast("Cache akun ini dibersihkan, login tetap aman");
-                    break;
-                case "Logout akun ini":
-                    confirmLogout(a);
-                    break;
+                break;
+            case "Prompt cepat":
+                screen = Screen.PROMPTS;
+                render();
+                break;
+            case "Lanjut di akun lain (handoff)":
+                startHandoff(a);
+                break;
+            case "Broadcast prompt":
+                showBroadcastDialog("");
+                break;
+            case "Mode desktop": case "Mode mobile":
+                a.desktopUa = !a.desktopUa;
+                store.saveAccounts();
+                applyUserAgent(a);
+                toast(a.desktopUa ? "Mode desktop aktif"
+                        : "Mode mobile aktif");
+                break;
+            case "Salin URL": {
+                String url = wv != null && wv.getUrl() != null
+                        ? wv.getUrl() : HOME_URL;
+                ClipboardManager cm = (ClipboardManager)
+                        getSystemService(CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(
+                        ClipData.newPlainText("URL", url));
+                toast("URL disalin");
+                break;
             }
-            return true;
-        });
-        menu.show();
+            case "Buka halaman ini di browser": {
+                String url = wv != null && wv.getUrl() != null
+                        ? wv.getUrl() : HOME_URL;
+                openExternalIntent(Uri.parse(url));
+                break;
+            }
+            case "Unduhan":
+                try {
+                    startActivity(new android.content.Intent(
+                            DownloadManager.ACTION_VIEW_DOWNLOADS));
+                } catch (Throwable t2) {
+                    toast("Buka folder Download dari file manager");
+                }
+                break;
+            case "Bersihkan cache akun ini":
+                if (wv != null) wv.clearCache(true);
+                toast("Cache akun ini dibersihkan, login tetap aman");
+                break;
+            case "Logout akun ini":
+                confirmLogout(a);
+                break;
+        }
     }
 
     private String mobileUserAgent() {

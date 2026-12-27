@@ -169,6 +169,16 @@ final class Anim {
                 }).start();
     }
 
+    /** Fade gelembung Web; reduce = snap nilai akhir. */
+    void fadeTo(View v, float alpha) {
+        if (v == null) return;
+        v.animate().cancel();
+        if (!enabled) { v.setAlpha(alpha); return; }
+        guardDetach(v);
+        v.animate().alpha(alpha).setDuration(180)
+                .setInterpolator(EASE).start();
+    }
+
     void shake(View v) {
         if (v == null || !enabled) return;
         guardDetach(v);

@@ -13,7 +13,7 @@ final class BackPolicy {
     enum Screen { ACCOUNTS, TEAM, PROMPTS, SETTINGS, BROWSER }
 
     enum Decision {
-        FINISH_CRASH, IGNORE_LOCKED, CLOSE_OVERLAY, CLOSE_FIND, CLOSE_DOCK,
+        FINISH_CRASH, IGNORE_LOCKED, CLOSE_OVERLAY, CLOSE_FIND, CLOSE_DOCK, WEB_BACK,
         TO_HUB, TO_ACCOUNTS, EXIT
     }
 
@@ -35,6 +35,14 @@ final class BackPolicy {
                            boolean overlayOpen, boolean findBarVisible,
                            Screen screen, boolean teamHubMode,
                            boolean dockOpen) {
+        return decide(crashScreen, locked, overlayOpen,
+                findBarVisible, screen, teamHubMode, dockOpen, false);
+    }
+
+    static Decision decide(boolean crashScreen, boolean locked,
+                           boolean overlayOpen, boolean findBarVisible,
+                           Screen screen, boolean teamHubMode,
+                           boolean dockOpen, boolean webCanGoBack) {
         if (crashScreen) return Decision.FINISH_CRASH;
         if (locked) return Decision.IGNORE_LOCKED;
         if (overlayOpen) return Decision.CLOSE_OVERLAY;
@@ -46,7 +54,10 @@ final class BackPolicy {
         }
         switch (screen == null ? Screen.ACCOUNTS : screen) {
             case BROWSER:
-                return Decision.TO_HUB;
+                // Full-bleed v1.1.3: menu gelembung tutup dulu
+                // (CLOSE_DOCK di atas), lalu riwayat Web, lalu HUB.
+                return webCanGoBack ? Decision.WEB_BACK
+                        : Decision.TO_HUB;
             case TEAM:
                 // Ruang Tim kembali ke HUB dulu; HUB keluar normal.
                 return teamHubMode ? Decision.EXIT : Decision.TO_HUB;
