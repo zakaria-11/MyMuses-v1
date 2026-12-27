@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/nav_accounts" android:icon="@drawable/ic_nav_accounts" android:title="Akun" />
+    <item android:id="@+id/nav_team" android:icon="@drawable/ic_nav_team" android:title="Tim" />
+    <item android:id="@+id/nav_prompts" android:icon="@drawable/ic_nav_prompts" android:title="Prompt" />
+    <item android:id="@+id/nav_web" android:icon="@drawable/ic_nav_web" android:title="Web" />
+    <item android:id="@+id/nav_settings" android:icon="@drawable/ic_nav_settings" android:title="Setelan" />
+</menu>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 (komponen standar AndroidX/Material). Warna preset
+         aplikasi diterapkan programatis di atas tema ini. -->
+    <style name="AppTheme" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#0E1512</item>
+        <item name="colorPrimary">#A3E635</item>
+        <item name="colorOnPrimary">#16240A</item>
+        <item name="colorSurface">#18211C</item>
+        <item name="colorOnSurface">#F0F7F2</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

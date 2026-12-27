@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two overlapping account cards with a swap arrow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#134E4A"
+        android:pathData="M30,22 h34 a8,8 0 0 1 8,8 v34 a8,8 0 0 1 -8,8 h-34 a8,8 0 0 1 -8,-8 v-34 a8,8 0 0 1 8,-8 z"/>
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M44,36 h34 a8,8 0 0 1 8,8 v34 a8,8 0 0 1 -8,8 h-34 a8,8 0 0 1 -8,-8 v-34 a8,8 0 0 1 8,-8 z"/>
+    <path
+        android:fillColor="#04211C"
+        android:pathData="M61,50 m-7,0 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0"/>
+    <path
+        android:fillColor="#04211C"
+        android:pathData="M48,78 c1,-8 6,-12 13,-12 s12,4 13,12 z"/>
+</vector>
