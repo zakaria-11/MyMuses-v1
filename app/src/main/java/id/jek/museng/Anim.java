@@ -151,6 +151,24 @@ final class Anim {
                 .setDuration(220).setInterpolator(EASE).start();
     }
 
+    /** Slide+fade keluar dock; reduce = nilai akhir seketika. */
+    void slideFadeOut(View v, float toX, Runnable end) {
+        if (v == null) { if (end != null) end.run(); return; }
+        v.animate().cancel();
+        if (!enabled) {
+            v.setAlpha(1f); v.setTranslationX(0f);
+            if (end != null) end.run();
+            return;
+        }
+        guardDetach(v);
+        v.animate().alpha(0f).translationX(toX)
+                .setDuration(220).setInterpolator(EASE)
+                .withEndAction(() -> {
+                    v.setAlpha(1f); v.setTranslationX(0f);
+                    if (end != null) end.run();
+                }).start();
+    }
+
     void shake(View v) {
         if (v == null || !enabled) return;
         guardDetach(v);

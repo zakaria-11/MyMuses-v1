@@ -1,4 +1,4 @@
-# My Muses v1.1.1
+# My Muses v1.1.2
 
 Manajer multi-akun Muse untuk Android. Tiap akun punya tab WebView dengan
 sesi login terisolasi, jadi pindah akun tidak perlu login ulang.
@@ -127,6 +127,19 @@ Karena package berbeda, akun perlu login sekali lagi di app ini.
   membuang tab idle; akun aktif/bekerja tidak pernah dibuang —
   akun baru antre dengan pesan jelas bila semua slot dipakai
   akun yang bekerja.
+
+## Yang diperbaiki di v1.1.2
+
+- **Ghosting Ruang Tim hilang**: halaman scroll dan kartu buram
+  penuh di atas wallpaper, posisi scroll Tim pulih sesudah render.
+- **Kartu Tim per ruangan**: Polling/Stok/Skill/Statistik kosong
+  menyusut satu baris, toggle buka/tutup, isi lazy; guard mati
+  naik ke strip perhatian HUB/Akun.
+- **Web**: skeleton hanya muat pertama, reload cukup progress,
+  retry hanya error/timeout, status login tidak diturunkan sinyal
+  unknown, dock punya scrim ketuk-luar untuk menutup.
+- **Menara mini bertier**: 1-2 akun lantai besar berlabel nama
+  dan status, grid naik bertahap, overflow jujur.
 
 ## Yang diperbaiki di v1.1.1
 

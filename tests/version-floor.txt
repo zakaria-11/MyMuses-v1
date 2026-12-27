@@ -1,2 +1,2 @@
-# Floor rilis sebelumnya: v1.1.0 terbit di repo MyMuses-v1.
-1001 1.1.0
+# Floor rilis sebelumnya: v1.1.1 terbit di repo MyMuses-v1.
+1002 1.1.1

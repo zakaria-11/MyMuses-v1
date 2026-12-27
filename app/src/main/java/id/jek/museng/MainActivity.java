@@ -181,7 +181,18 @@ public class MainActivity extends AppCompatActivity {
     // Chrome Web yang disembunyikan saat keyboard terbuka
     // (rel panel + pill URL) agar WebView tidak nol (v4.3.3).
     private View browserDock;
+    private View browserDockScrim;
     private View browserDockHandle;
+    private int dockGeneration;
+    private View webRetry;
+    private long webLoadStartedAt;
+    private boolean webLoadError;
+    private final java.util.Map<String, Integer> authLoggedOutStreak =
+            new java.util.HashMap<>();
+    private int teamScrollY;
+    private String teamScrollRoomId;
+    private int accountChipScrollX;
+    private int hubChipScrollX;
     private boolean dockOpen;
     private View webSkeleton;
     private TextView webSkeletonState;
@@ -1195,6 +1206,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderInternal() {
+        if (teamScroll != null && teamScroll.getParent() != null
+                && screen == Screen.TEAM && !teamHubMode) {
+            teamScrollY = teamScroll.getScrollY();
+            teamScrollRoomId = selectedRoomId;
+        }
         if (isFinishing() || isDestroyed()) return;
         // A full re-render replaces any overlay tab (but never the
         // PIN lock); its ephemeral profile is deleted too (H8).
@@ -1405,6 +1421,13 @@ public class MainActivity extends AppCompatActivity {
 
     private NestedScrollView scrollPage(LinearLayout column) {
         NestedScrollView sv = new NestedScrollView(this);
+        // Anti-ghosting (v1.1.2): halaman scroll buram penuh di
+        // atas wallpaper, clip tegas; palette translusen tidak
+        // boleh membiarkan piksel lama membayang saat scroll.
+        sv.setBackgroundColor(opaque(pal.bg));
+        column.setBackgroundColor(opaque(pal.bg));
+        sv.setClipChildren(true);
+        sv.setClipToPadding(true);
         sv.setFillViewport(true);
         column.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
                 Ui.dp(this, 16), Ui.dp(this, 24));
@@ -1491,12 +1514,13 @@ public class MainActivity extends AppCompatActivity {
 
         CardLayout() {
             super(MainActivity.this);
-            setCardBackgroundColor(pal.surface);
+            setCardBackgroundColor(opaque(pal.surface));
             setStrokeColor(pal.border);
             setStrokeWidth(Math.max(1, Ui.dp(MainActivity.this, 1)));
             setRadius(Ui.dp(MainActivity.this, 18));
             setCardElevation(0);
             inner = Ui.column(MainActivity.this);
+            inner.setBackgroundColor(opaque(pal.surface));
             inner.setPadding(Ui.dp(MainActivity.this, 14),
                     Ui.dp(MainActivity.this, 12),
                     Ui.dp(MainActivity.this, 14),
@@ -1859,6 +1883,20 @@ public class MainActivity extends AppCompatActivity {
         return dot;
     }
 
+    /** Chip filter target 48 + fade tepi + scroll pulih. */
+    private void styleChipScroll(
+            android.widget.HorizontalScrollView scroll,
+            boolean hub) {
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setHorizontalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(Ui.dp(this, 24));
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (hub) hubChipScrollX = x; else accountChipScrollX = x;
+        });
+        final int saved = hub ? hubChipScrollX : accountChipScrollX;
+        if (saved > 0) scroll.post(() -> scroll.scrollTo(saved, 0));
+    }
+
     /** Hero lobi Menara Lampu: strip jujur + menara mini +
      *  perhatian nyata + Setujui semua + pintu bubble + feed. */
     private View heroLobby(List<HubPolicy.Panel> panels) {
@@ -1899,16 +1937,22 @@ public class MainActivity extends AppCompatActivity {
         hero.addView(stripRow);
         TowerMiniView tower = new TowerMiniView(this);
         tower.setData(panels, pal, id -> openAccount(id));
+        tower.setAnim(anim, appInForeground && imeBottomPx == 0
+                && !store.reduceAnimations(), effectiveMaxWarm());
         LinearLayout.LayoutParams tlp = Ui.matchWrap();
         tlp.topMargin = Ui.dp(this, 10);
         tower.setLayoutParams(tlp);
         hero.addView(tower);
-        int attention = c.pending + c.needsLogin;
+        int guardOff = guardOffCount();
+        int attention = c.pending + c.needsLogin + guardOff;
         if (attention > 0) {
             TextView att = Ui.text(this, "⚠ " + attention
                     + " perlu perhatian (" + c.pending
                     + " izin menunggu, " + c.needsLogin
-                    + " perlu login) — ketuk untuk saring",
+                    + " perlu login"
+                    + (guardOff > 0 ? ", ⚠ guard mati di "
+                            + guardOff + " akun" : "")
+                    + ") — ketuk untuk saring",
                     13, pal.lampLogin, true);
             att.setPadding(0, Ui.dp(this, 10), 0, 0);
             att.setOnClickListener(v -> {
@@ -2075,6 +2119,8 @@ public class MainActivity extends AppCompatActivity {
                     pal.border, 20, this));
             chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 8),
                     Ui.dp(this, 14), Ui.dp(this, 8));
+            chip.setMinimumHeight(Ui.dp(this, 48));
+            chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = Ui.wrapWrap();
             lp.rightMargin = Ui.dp(this, 8);
             chip.setLayoutParams(lp);
@@ -2086,7 +2132,7 @@ public class MainActivity extends AppCompatActivity {
         }
         android.widget.HorizontalScrollView chipScroll =
                 new android.widget.HorizontalScrollView(this);
-        chipScroll.setHorizontalScrollBarEnabled(false);
+        styleChipScroll(chipScroll, false);
         chipScroll.addView(chipRow);
         LinearLayout.LayoutParams cslp = Ui.matchWrap();
         cslp.topMargin = Ui.dp(this, 4);
@@ -2579,6 +2625,8 @@ public class MainActivity extends AppCompatActivity {
                     pal.border, 20, this));
             chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 8),
                     Ui.dp(this, 14), Ui.dp(this, 8));
+            chip.setMinimumHeight(Ui.dp(this, 48));
+            chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = Ui.wrapWrap();
             lp.rightMargin = Ui.dp(this, 8);
             chip.setLayoutParams(lp);
@@ -4785,7 +4833,8 @@ public class MainActivity extends AppCompatActivity {
                 Ui.dp(this, 16), Ui.dp(this, 12));
         List<HubPolicy.Panel> panels = hubPanels();
         HubPolicy.Counts counts = HubPolicy.counts(panels);
-        int attention = counts.pending + counts.needsLogin;
+        int guardOff = guardOffCount();
+        int attention = counts.pending + counts.needsLogin + guardOff;
 
         LinearLayout titleRow = Ui.row(this);
         LinearLayout titles = Ui.column(this);
@@ -4818,7 +4867,9 @@ public class MainActivity extends AppCompatActivity {
                         ? "✓ Tidak ada yang perlu perhatian"
                         : "⚠ " + attention + " perlu perhatian ("
                                 + counts.pending + " izin menunggu, "
-                                + counts.needsLogin + " perlu login)"
+                                + counts.needsLogin + " perlu login"
+                                + (guardOff > 0 ? ", ⚠ guard mati "
+                                        + guardOff : "") + ")"
                                 + (hubAttentionOnly
                                         ? " — ketuk untuk tampilkan semua"
                                         : " — ketuk untuk saring"),
@@ -4979,6 +5030,8 @@ public class MainActivity extends AppCompatActivity {
                     pal.border, 20, this));
             chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 8),
                     Ui.dp(this, 14), Ui.dp(this, 8));
+            chip.setMinimumHeight(Ui.dp(this, 48));
+            chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = Ui.wrapWrap();
             lp.rightMargin = Ui.dp(this, 8);
             chip.setLayoutParams(lp);
@@ -4991,7 +5044,7 @@ public class MainActivity extends AppCompatActivity {
         }
         android.widget.HorizontalScrollView chipScroll =
                 new android.widget.HorizontalScrollView(this);
-        chipScroll.setHorizontalScrollBarEnabled(false);
+        styleChipScroll(chipScroll, true);
         chipScroll.addView(chipRow);
         col.addView(chipScroll);
         TextInputEditText search = input("Cari nama akun…",
@@ -5102,6 +5155,8 @@ public class MainActivity extends AppCompatActivity {
                     selected ? pal.accent : pal.surfaceAlt, pal.border, 20, this));
             chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 8),
                     Ui.dp(this, 14), Ui.dp(this, 8));
+            chip.setMinimumHeight(Ui.dp(this, 48));
+            chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = Ui.wrapWrap();
             lp.rightMargin = Ui.dp(this, 8);
             chip.setLayoutParams(lp);
@@ -5125,23 +5180,39 @@ public class MainActivity extends AppCompatActivity {
             selectedRoomId = room.id;
             col.addView(roomChatCard(room));
         }
-        col.addView(teamCardShell("poll", "Polling",
-                team.polls.size() + " polling", pollCard(room),
-                team.polls.isEmpty()));
-        col.addView(teamCardShell("stock", "Stok Konten",
-                team.stock.size() + " konten", stockCard(),
-                team.stock.isEmpty()));
-        col.addView(teamCardShell("skill", "Daftar Skill",
-                team.skills.size() + " skill", skillCard(room),
-                team.skills.isEmpty()));
-        col.addView(teamCardShell("stats", "Statistik Aktivitas Tim",
-                team.messages.size() + " pesan", statsCard(), true));
+        String rid = room == null ? "" : room.id;
+        int roomPolls = 0;
+        for (TeamData.Poll p : team.polls) {
+            if (rid.equals(p.roomId)) roomPolls++;
+        }
+        int roomMsgs = room == null ? 0
+                : team.messagesIn(room.id).size();
+        final TeamData.Room roomF = room;
+        col.addView(teamCardShell(rid, "poll", "Polling",
+                roomPolls + " polling di ruangan ini",
+                () -> pollCard(roomF), roomPolls == 0));
+        col.addView(teamCardShell(rid, "stock", "Stok Konten",
+                team.stock.size() + " konten",
+                () -> stockCard(), team.stock.isEmpty()));
+        col.addView(teamCardShell(rid, "skill", "Daftar Skill",
+                team.skills.size() + " skill",
+                () -> skillCard(roomF), team.skills.isEmpty()));
+        col.addView(teamCardShell(rid, "stats",
+                "Statistik Aktivitas Tim",
+                roomMsgs + " pesan di ruangan ini",
+                () -> statsCard(), roomMsgs == 0));
         // Composer dipin di bawah layar, di luar scroll: daftar
         // pesan menyusut saat keyboard terbuka dan composer selalu
         // terlihat menempel di atas keyboard (bug v4.3.1).
         LinearLayout page = Ui.column(this);
         NestedScrollView sv = scrollPage(col);
         teamScroll = sv;
+        if (selectedRoomId != null
+                && selectedRoomId.equals(teamScrollRoomId)
+                && teamScrollY > 0) {
+            final int y = teamScrollY;
+            sv.post(() -> sv.scrollTo(0, y));
+        }
         page.addView(sv, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         if (room != null) page.addView(teamComposerBar(room));
@@ -5187,6 +5258,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** Perlu perhatian: izin menunggu + perlu login (sinyal nyata). */
+    private int guardOffCount() {
+        int n = 0;
+        for (Store.Account a : store.accounts) {
+            if (!a.guardSensitive) n++;
+        }
+        return n;
+    }
+
     private int hubAttentionCount(List<HubPolicy.Panel> panels) {
         HubPolicy.Counts c = HubPolicy.counts(panels);
         return c.pending + c.needsLogin;
@@ -7078,25 +7157,34 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /** Kartu Tim kosong menyusut 1 baris; ketuk membuka. */
-    private View teamCardShell(String key, String title,
-                               String summary, View body,
-                               boolean collapsible) {
-        if (!collapsible || expandedTeamCards.contains(key)) {
-            return body;
-        }
+    /** Kartu Tim per ruangan (v1.1.2): kosong menyusut 1 baris
+     *  target 48, toggle buka/tutup chevron dua arah, body lazy
+     *  Supplier hanya dibangun saat terbuka. */
+    private View teamCardShell(String roomId, String key,
+                               String title, String summary,
+                               java.util.function.Supplier<View> body,
+                               boolean empty) {
+        boolean expanded = TeamCardPolicy.isExpanded(
+                expandedTeamCards, roomId, key, empty);
         CardLayout c = card();
         LinearLayout row = Ui.row(this);
         row.setMinimumHeight(Ui.dp(this, 48));
+        row.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(Ui.text(this, title, 15, pal.text, true),
                 Ui.weight());
-        row.addView(Ui.text(this, summary + "  ›", 13, pal.muted,
+        row.addView(Ui.text(this, summary + "  "
+                + (expanded ? "\u25be" : "\u25b8"), 13, pal.muted,
                 false));
+        row.setContentDescription(title + ", " + summary
+                + (expanded ? ", terbuka, ketuk untuk menutup"
+                        : ", tertutup, ketuk untuk membuka"));
         row.setOnClickListener(v -> {
-            expandedTeamCards.add(key);
+            TeamCardPolicy.toggle(expandedTeamCards, roomId, key,
+                    empty);
             render();
         });
         c.addView(row);
+        if (expanded) c.addView(body.get());
         return c;
     }
 
@@ -8282,8 +8370,22 @@ public class MainActivity extends AppCompatActivity {
 
     private void hideDock(boolean animate) {
         dockOpen = false;
-        if (browserDock != null) {
-            browserDock.setVisibility(View.GONE);
+        final int gen = ++dockGeneration;
+        if (browserDockScrim != null) {
+            browserDockScrim.setVisibility(View.GONE);
+        }
+        if (browserDock != null
+                && browserDock.getVisibility() == View.VISIBLE) {
+            if (animate && anim != null) {
+                final View dock = browserDock;
+                anim.slideFadeOut(dock, -Ui.dp(this, 32), () -> {
+                    if (gen == dockGeneration && !dockOpen) {
+                        dock.setVisibility(View.GONE);
+                    }
+                });
+            } else {
+                browserDock.setVisibility(View.GONE);
+            }
         }
         if (browserDockHandle != null && imeBottomPx <= 0) {
             browserDockHandle.setVisibility(View.VISIBLE);
@@ -8292,6 +8394,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void showDock() {
         dockOpen = true;
+        final int gen = ++dockGeneration;
+        if (browserDockScrim != null) {
+            browserDockScrim.setVisibility(View.VISIBLE);
+        }
         if (browserDock != null) {
             browserDock.setVisibility(View.VISIBLE);
             if (anim != null) {
@@ -8302,18 +8408,41 @@ public class MainActivity extends AppCompatActivity {
             browserDockHandle.setVisibility(View.GONE);
         }
         handler.postDelayed(() -> {
-            if (dockOpen && imeBottomPx <= 0) hideDock(true);
+            if (gen == dockGeneration && dockOpen
+                    && imeBottomPx <= 0) hideDock(true);
         }, 2500);
     }
 
     private void updateWebSkeleton(String state) {
-        webLoadState = state;
+        webLoadState = state == null ? "" : state;
         if (webSkeleton == null || webSkeletonState == null) return;
-        if (state == null || state.isEmpty()) {
+        if (webLoadState.isEmpty()) {
+            webLoadError = false;
+            webLoadStartedAt = 0;
             webSkeleton.setVisibility(View.GONE);
-        } else {
-            webSkeleton.setVisibility(View.VISIBLE);
-            webSkeletonState.setText(state);
+            if (webRetry != null) webRetry.setVisibility(View.GONE);
+            return;
+        }
+        WebView live = pool.get(activeAccountId);
+        boolean committed = live != null && live.getUrl() != null;
+        boolean error = webLoadError
+                || webLoadState.startsWith("Gagal");
+        long elapsed = webLoadStartedAt > 0
+                ? System.currentTimeMillis() - webLoadStartedAt : 0;
+        WebLoadPolicy.Mode mode = WebLoadPolicy.decide(
+                committed, error ? 0 : 50, error, elapsed);
+        // Keadaan khusus (proxy/login/tab) tetap skeleton jujur.
+        boolean special = webLoadState.startsWith("Menunggu")
+                || webLoadState.startsWith("Perlu login")
+                || webLoadState.startsWith("Tab dimuat");
+        webSkeleton.setVisibility(
+                WebLoadPolicy.skeletonVisible(mode) || special
+                        ? View.VISIBLE : View.GONE);
+        webSkeletonState.setText(webLoadState);
+        if (webRetry != null) {
+            webRetry.setVisibility(
+                    WebLoadPolicy.retryVisible(mode)
+                            ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -8554,12 +8683,21 @@ public class MainActivity extends AppCompatActivity {
         skeleton.addView(webSkeletonState);
         MaterialButton retry = ghostButton("Coba lagi");
         retry.setMinHeight(Ui.dp(this, 48));
+        int retryDp = WebLoadPolicy.retryWidthDp(200);
+        LinearLayout.LayoutParams retryLp =
+                new LinearLayout.LayoutParams(Ui.dp(this, retryDp),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        retryLp.topMargin = Ui.dp(this, 12);
+        retry.setLayoutParams(retryLp);
+        retry.setVisibility(View.GONE);
+        webRetry = retry;
         retry.setOnClickListener(v -> {
             updateWebSkeleton("Memuat…");
             WebView live = pool.get(a.id);
             if (live != null) live.reload();
         });
         skeleton.addView(retry);
+        skeleton.setElevation(Ui.dp(this, WebLoadPolicy.Z_SKELETON));
         skeleton.setVisibility(initialState.isEmpty()
                 ? View.GONE : View.VISIBLE);
         webSkeleton = skeleton;
@@ -8567,12 +8705,24 @@ public class MainActivity extends AppCompatActivity {
         attach(webWrap, skeleton, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        // Scrim dock alpha .35 klik tutup (Z_SCRIM < Z_DOCK).
+        View scrim = new View(this);
+        scrim.setBackgroundColor(0x59000000);
+        scrim.setClickable(true);
+        scrim.setContentDescription("Tutup dock ganti akun");
+        scrim.setOnClickListener(v -> hideDock(true));
+        scrim.setVisibility(View.GONE);
+        scrim.setElevation(Ui.dp(this, WebLoadPolicy.Z_SCRIM));
+        browserDockScrim = scrim;
+        attach(webWrap, scrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         // Dock avatar hide-slide overlay kiri, sepertiga atas:
         // tidak menutup composer di bawah.
         LinearLayout dock = Ui.column(this);
         dock.setBackground(Ui.rounded(pal.surface, pal.border,
                 16, this));
-        dock.setElevation(Ui.dp(this, 8));
+        dock.setElevation(Ui.dp(this, WebLoadPolicy.Z_DOCK));
         dock.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
                 Ui.dp(this, 8), Ui.dp(this, 8));
         for (Store.Account acc : store.accounts) {
@@ -8622,7 +8772,7 @@ public class MainActivity extends AppCompatActivity {
         handle.setMinimumHeight(Ui.dp(this, 56));
         handle.setBackground(Ui.rounded(pal.surface, pal.border,
                 16, this));
-        handle.setElevation(Ui.dp(this, 6));
+        handle.setElevation(Ui.dp(this, WebLoadPolicy.Z_BUBBLE));
         handle.setContentDescription(
                 "Buka dock ganti akun, akun aktif " + a.name);
         View halfAv = ringAvatar(a, 36);
@@ -8670,7 +8820,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout toolbar = Ui.row(this);
         toolbar.setBackground(Ui.rounded(pal.surface, pal.border,
                 24, this));
-        toolbar.setElevation(Ui.dp(this, 8));
+        toolbar.setElevation(Ui.dp(this, WebLoadPolicy.Z_PROGRESS));
         toolbar.setPadding(Ui.dp(this, 6), Ui.dp(this, 4),
                 Ui.dp(this, 6), Ui.dp(this, 4));
         Object[][] tools = {
@@ -9202,6 +9352,7 @@ public class MainActivity extends AppCompatActivity {
             super.onReceivedError(view, request, error);
             if (request != null && request.isForMainFrame() && !inOverlay
                     && accountId.equals(activeAccountId)) {
+                webLoadError = true;
                 updateWebSkeleton("Gagal memuat. Periksa koneksi, lalu Coba lagi.");
                 toastLong("Gagal memuat halaman. Periksa koneksi, lalu Coba lagi.");
                 if (progressBar != null) progressBar.setVisibility(View.GONE);
@@ -9309,10 +9460,24 @@ public class MainActivity extends AppCompatActivity {
         public void onProgressChanged(WebView view, int newProgress) {
             if (accountId.equals(activeAccountId) && progressBar != null
                     && screen == Screen.BROWSER) {
-                progressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+                if (newProgress < 100 && webLoadStartedAt == 0) {
+                    webLoadStartedAt = System.currentTimeMillis();
+                }
+                long elapsed = webLoadStartedAt > 0
+                        ? System.currentTimeMillis()
+                                - webLoadStartedAt : 0;
+                WebLoadPolicy.Mode mode = WebLoadPolicy.decide(
+                        view.getUrl() != null, newProgress,
+                        webLoadError, elapsed);
+                progressBar.setVisibility(
+                        WebLoadPolicy.progressVisible(mode, newProgress)
+                                ? View.VISIBLE : View.GONE);
                 progressBar.setProgressCompat(newProgress, true);
                 if (newProgress < 100) {
-                    updateWebSkeleton("Memuat " + newProgress + "%");
+                    updateWebSkeleton(mode
+                            == WebLoadPolicy.Mode.ERROR
+                            ? "Gagal memuat. Periksa koneksi, lalu Coba lagi."
+                            : "Memuat " + newProgress + "%");
                 } else {
                     updateWebSkeleton("");
                 }
@@ -10047,16 +10212,21 @@ public class MainActivity extends AppCompatActivity {
                 String prevAuth = a.authState;
                 String newAuth = data.optString("authState", a.authState);
                 String newBot = data.optString("botState", a.botState);
-                if (newAuth.equals("authenticated")
-                        || newAuth.equals("logged_out")
-                        || newAuth.equals("unknown")) {
-                    a.authState = newAuth;
-                }
+                AuthStatePolicy.Result authResult =
+                        AuthStatePolicy.next(a.authState, newAuth,
+                                authLoggedOutStreak.getOrDefault(
+                                        accountId, 0));
+                a.authState = authResult.state;
+                authLoggedOutStreak.put(accountId,
+                        authResult.loggedOutStreak);
                 if (newBot.equals("working") || newBot.equals("idle")
                         || newBot.equals("needs_auth")) {
                     a.botState = newBot;
                 }
-                if (!a.authState.equals(prevAuth)) store.saveAccounts();
+                if (authResult.persist
+                        && !a.authState.equals(prevAuth)) {
+                    store.saveAccounts();
+                }
                 if ("working".equals(prevBot) && "idle".equals(a.botState)) {
                     recordFeed(a.name + " selesai bekerja");
                     maybeNotify(a, "Muse selesai",

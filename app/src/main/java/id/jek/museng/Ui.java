@@ -155,9 +155,16 @@ public final class Ui {
                 TypedValue.COMPLEX_UNIT_DIP, v, ctx.getResources().getDisplayMetrics()));
     }
 
+    /** Warna isi dipaksa buram (v1.1.2 anti-ghosting): palette
+     *  translusen di atas wallpaper membuat piksel scroll lama
+     *  membayang. Transparan penuh (0) tetap transparan. */
+    public static int opaqueFill(int fill) {
+        return fill == 0 ? 0 : 0xFF000000 | (fill & 0x00FFFFFF);
+    }
+
     public static GradientDrawable rounded(int fill, int stroke, float radiusDp, Context ctx) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(fill);
+        d.setColor(opaqueFill(fill));
         d.setCornerRadius(dp(ctx, radiusDp));
         if (stroke != 0) d.setStroke(Math.max(1, dp(ctx, 1)), stroke);
         return d;
@@ -166,7 +173,7 @@ public final class Ui {
     public static GradientDrawable circle(int fill) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
-        d.setColor(fill);
+        d.setColor(opaqueFill(fill));
         return d;
     }
 

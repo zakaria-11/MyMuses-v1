@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1001 1.1.0 + versi 1002/1.1.1",
-          read("tests/version-floor.txt").strip().endswith("1001 1.1.0")
-          and "CODE = 1002" in read(
+    check("floor 1002 1.1.1 + versi 1003/1.1.2",
+          read("tests/version-floor.txt").strip().endswith("1002 1.1.1")
+          and "CODE = 1003" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -832,6 +832,44 @@ def main():
               main_java, watcher_text,
               bridge.replace("touch-action:pan-y", "touch-action:auto"))
           != [])
+    # --- v1.1.2 ghosting/kartu/web/menara ---
+    tower_text = read("app/src/main/java/id/jek/museng/TowerMiniView.java")
+    ui_text = read("app/src/main/java/id/jek/museng/Ui.java")
+    check("ghosting: scrollPage+card+Ui buram",
+          "sv.setBackgroundColor(opaque(pal.bg))" in main_java
+          and "setCardBackgroundColor(opaque(pal.surface))"
+              in main_java
+          and "setCardBackgroundColor(pal.surface)"
+              not in main_java
+          and "opaqueFill(fill)" in ui_text
+          and "teamScrollY = teamScroll.getScrollY()" in main_java)
+    check("ghosting fixture card mentah ditolak",
+          "setCardBackgroundColor(pal.surface)" in main_java.replace(
+              "setCardBackgroundColor(opaque(pal.surface))",
+              "setCardBackgroundColor(pal.surface)"))
+    check("kartu Tim per ruangan lazy toggle",
+          "TeamCardPolicy.toggle(" in main_java
+          and "Supplier<View> body" in main_java
+          and "roomPolls" in main_java
+          and "guardOffCount()" in main_java)
+    check("web load/auth/dock scrim generasi",
+          "WebLoadPolicy.decide(" in main_java
+          and "AuthStatePolicy.next(" in main_java
+          and "browserDockScrim" in main_java
+          and "dockGeneration" in main_java
+          and "slideFadeOut" in main_java
+          and "WebLoadPolicy.Z_DOCK" in main_java)
+    check("web fixture skeleton reload ditolak",
+          "WebLoadPolicy.skeletonVisible" not in main_java.replace(
+              "WebLoadPolicy.skeletonVisible", "skeletonSelalu"))
+    check("menara tier label pulse heartbeat",
+          "TowerLayoutPolicy.layout(" in tower_text
+          and "setPulse" not in tower_text
+          and "registerPulse" in tower_text
+          and "Math.max(4" not in tower_text)
+    check("menara fixture max4 ditolak",
+          "Math.max(4" in tower_text.replace(
+              "TowerLayoutPolicy.layout(", "Math.max(4, layout("))
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)
