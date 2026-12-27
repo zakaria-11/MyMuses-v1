@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1005 1.1.4 + versi 1006/1.1.5",
-          read("tests/version-floor.txt").strip().endswith("1005 1.1.4")
-          and "CODE = 1006" in read(
+    check("floor 1006 1.1.5 + versi 1007/1.2.0",
+          read("tests/version-floor.txt").strip().endswith("1006 1.1.5")
+          and "CODE = 1007" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -947,6 +947,61 @@ def main():
           scan_v115(main_java, anim_text.replace("ENTER_ALPHA_MIN","0f"))!=[])
     check("v115 fixture sheet WRAP ditolak",
           scan_v115(main_java.replace("WebLoadPolicy.sheetHeightDp(screenDp)","0")+" menuW, ViewGroup.LayoutParams.WRAP_CONTENT", anim_text)!=[])
+    # --- v1.2.0 anti-ghosting semua scroll + interface ---
+    float_text = read("app/src/main/java/id/jek/museng/FloatingService.java")
+    def scan_v120(src, anim, flt):
+        bad=[]
+        if "setAlpha(0f)" in anim: bad.append("anim alpha0")
+        if "anim.animateIn(row" in src: bad.append("bind entrance")
+        for line in src.splitlines():
+            if ("new android.widget.HorizontalScrollView" in line or "new RecyclerView(this)" in line or "new android.widget.ScrollView" in line) and "opaqueScroll" not in line:
+                bad.append("scroll telanjang: "+line.strip()[:60])
+        for t in ("opaqueScroll","host.setBackgroundColor(opaque(pal.bg))",
+                  "menu.setBackgroundColor(opaque(pal.surface))",
+                  "identityBar()","perlu perhatian"):
+            if t not in src: bad.append(t)
+        if flt.count("Ui.opaqueFill(pal.surface)") < 3: bad.append("panel scroll buram")
+        return bad
+    check("v120 scroll buram interface", scan_v120(main_java, anim_text, float_text)==[])
+    check("v120 fixture scroll telanjang ditolak",
+          scan_v120(main_java+"\nnew RecyclerView(this);", anim_text, float_text)!=[])
+    check("v120 fixture alpha0 ditolak",
+          scan_v120(main_java, anim_text+" setAlpha(0f)", float_text)!=[])
+    ui_text = read("app/src/main/java/id/jek/museng/Ui.java")
+    def scan_design(src, ui):
+        bad=[]
+        for t in ("Ui.gradient","akun perlu perhatian","identityColor","Ui.tint(pal.surface","Pusat pemantauan akun","Cari akun","identityBar()",
+                  # Grid metrik prototipe 2 kolom 6 kartu + verdict
+                  "metricGrid(strip, c, automationCount, proxyCount)",
+                  "metricCard(\"Akun aktif\"","metricCard(\"Sesi hangat\"",
+                  "metricCard(\"Otomasi\"","metricCard(\"Perlu login\"",
+                  "metricCard(\"Unduhan\"","metricCard(\"Proxy\"",
+                  "cards.length; i += 2","LinearProgressIndicator bar",
+                  "verdictChip(\"Sehat ","verdictChip(\"Perhatian ",
+                  "verdictChip(\"Kritis ","terakhir dicek ","\"Perbaiki\"",
+                  "zero) chip.setAlpha(0.45f)",
+                  # Identity bar Tim/Prompt + Ganti, Web full-bleed deviasi
+                  "Ganti ›"):
+            if t not in src: bad.append(t)
+        if "Metrik: akun aktif" in src: bad.append("metrik satu baris lama")
+        if src.count("identityBar()") < 4: bad.append("identity bar Tim/Prompt")
+        for t in ("fonts/PlusJakartaSans.ttf","fonts/JetBrainsMono.ttf",
+                  "uiFont(Context ctx","monoFont(Context ctx","monoLabel",
+                  "Typeface.DEFAULT","Typeface.MONOSPACE"):
+            if t not in ui: bad.append("font "+t)
+        for f in ("app/src/main/assets/fonts/PlusJakartaSans.ttf",
+                  "app/src/main/assets/fonts/JetBrainsMono.ttf",
+                  "app/src/main/assets/fonts/PlusJakartaSans-OFL.txt",
+                  "app/src/main/assets/fonts/JetBrainsMono-OFL.txt"):
+            if not os.path.exists(f): bad.append("asset "+f)
+        return bad
+    check("v120 design prototipe grid font verdict identity",
+          scan_design(main_java, ui_text)==[])
+    check("v120 fixture grid hilang ditolak",
+          scan_design(main_java.replace("metricGrid(strip","metricSatuBaris(strip"), ui_text)!=[])
+    check("v120 fixture font hilang ditolak",
+          scan_design(main_java, ui_text.replace("PlusJakartaSans.ttf","FontLain.ttf"))!=[])
+    check("v120 fixture design polos ditolak", scan_design(main_java.replace("Ui.gradient","Ui.rounded"), ui_text)!=[])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

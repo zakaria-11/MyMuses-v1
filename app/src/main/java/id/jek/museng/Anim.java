@@ -112,7 +112,7 @@ final class Anim {
         v.setTranslationY(0f);
         if (!enabled || position >= MotionPolicy.STAGGER_MAX) return;
         guardDetach(v);
-        v.setAlpha(0f);
+        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
         v.setTranslationY(Ui.dp(v.getContext(), 10));
         v.animate().alpha(1f).translationY(0f)
                 .setDuration(MotionPolicy.ENTRANCE_MS)
@@ -138,7 +138,7 @@ final class Anim {
             return;
         }
         guardDetach(v);
-        v.setAlpha(0f);
+        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
         v.setScaleX(0.94f);
         v.setScaleY(0.94f);
         v.animate().alpha(1f).scaleX(1f).scaleY(1f)
@@ -155,7 +155,7 @@ final class Anim {
             return;
         }
         guardDetach(v);
-        v.setAlpha(0f);
+        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
         v.setTranslationX(fromX);
         v.animate().alpha(1f).translationX(0f)
                 .setDuration(220).setInterpolator(EASE).start();

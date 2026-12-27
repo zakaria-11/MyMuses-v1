@@ -748,6 +748,9 @@ public class FloatingService extends Service {
                 super.onMeasure(widthSpec, capped);
             }
         };
+        scroll.setBackgroundColor(Ui.opaqueFill(pal.surface));
+        scroll.setClipChildren(true); scroll.setClipToPadding(true);
+        col.setBackgroundColor(Ui.opaqueFill(pal.surface));
         scroll.addView(col);
         scroll.setFilterTouchesWhenObscured(true);
         scroll.setOnTouchListener((v, event) -> {
@@ -862,6 +865,8 @@ public class FloatingService extends Service {
         android.widget.HorizontalScrollView scroll =
                 new android.widget.HorizontalScrollView(this);
         scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setBackgroundColor(Ui.opaqueFill(pal.surface));
+        scroll.setClipChildren(true); scroll.setClipToPadding(true);
         scroll.addView(row);
         return scroll;
     }

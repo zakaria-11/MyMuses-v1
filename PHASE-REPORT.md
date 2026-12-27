@@ -43,3 +43,4 @@
 - Ghosting gate baseline hijau dulu (112 checks) sebelum refinement.
 - Dek bawah glass hide peek 18dp, sentuh reveal + haptic tick + wiggle rotasi ±1,4° translasi ±1,2dp siklus 220ms cap 2,5dtk, berhenti UP/CANCEL/detach/pause/reduce (border+tick), klik item, tanpa tombol menu, highlight biru hilang micro-scale.
 - Web full-bleed tetap; menu gelembung satu sheet Setelan saja. Deviasi eksplisit: semua fungsi lama tetap terenumerasi di sheet Setelan/Setelan app, bukan dihapus. Prefs live getaran/kaca hemat/tahan layar/kurangi animasi, kelola akun, reset gelembung, versi.
+- Freeze design: grid metrik 6 kartu, verdict chips, font Plus Jakarta Sans/JetBrains Mono OFL, identity bar Tim/Prompt, Web full-bleed deviasi eksplisit dicatat. Dek hide getar klik tanpa tombol/biru, menu glass, gelembung Setelan, bar hilang, pulse/warming/feed/empty/reduce dipertahankan.

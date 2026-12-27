@@ -509,7 +509,7 @@ public class MainActivity extends AppCompatActivity {
             body.setTextColor(Color.BLACK);
             body.setTypeface(android.graphics.Typeface.MONOSPACE);
             body.setTextIsSelectable(true);
-            ScrollView scroll = new ScrollView(this);
+            ScrollView scroll = opaqueScroll(new ScrollView(this), 0xFFFFFFFF);
             scroll.addView(body);
             col.addView(scroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -1528,6 +1528,20 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable ignored) { }
     }
 
+
+    /** Anti-ghosting v1.2.0: SEMUA permukaan scroll/list buram
+     *  penuh + clip. Akar video v1.1.5: RecyclerView/Horizontal
+     *  di dalam NestedScrollView tanpa latar + bind alpha0 =
+     *  teks dobel saat scroll di OEM. */
+    private <T extends View> T opaqueScroll(T v, int color) {
+        v.setBackgroundColor(opaque(color));
+        if (v instanceof ViewGroup) {
+            ((ViewGroup) v).setClipChildren(true);
+            ((ViewGroup) v).setClipToPadding(true);
+        }
+        v.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        return v;
+    }
     private NestedScrollView scrollPage(LinearLayout column) {
         NestedScrollView sv = new NestedScrollView(this);
         // Anti-ghosting (v1.1.2): halaman scroll buram penuh di
@@ -1560,8 +1574,8 @@ public class MainActivity extends AppCompatActivity {
         boolean expanded = SettingsAccordionPolicy.isExpanded(
                 settingsExpanded, key);
         LinearLayout header = Ui.row(this);
-        header.setBackground(Ui.rounded(pal.surface, pal.border,
-                16, this));
+        header.setBackground(Ui.rounded(Ui.tint(pal.surface, Ui.AVATAR_COLORS[Math.abs(key.hashCode()) % Ui.AVATAR_COLORS.length], 0.18f), pal.border, 24, this));
+        header.addView(Ui.statusDot(this, Ui.AVATAR_COLORS[Math.abs(key.hashCode()) % Ui.AVATAR_COLORS.length], 12));
         header.setPadding(Ui.dp(this, 14), Ui.dp(this, 12),
                 Ui.dp(this, 14), Ui.dp(this, 12));
         LinearLayout texts = Ui.column(this);
@@ -1667,6 +1681,7 @@ public class MainActivity extends AppCompatActivity {
         b.setText(label);
         b.setTextColor(pal.onAccent);
         b.setAllCaps(false);
+        b.setTypeface(Ui.uiFont(this, true));
         b.setBackgroundTintList(ColorStateList.valueOf(pal.accent));
         b.setCornerRadius(Ui.dp(this, 12));
         b.setStrokeWidth(0);
@@ -1680,6 +1695,7 @@ public class MainActivity extends AppCompatActivity {
         b.setText(label);
         b.setTextColor(pal.text);
         b.setAllCaps(false);
+        b.setTypeface(Ui.uiFont(this, true));
         b.setBackgroundTintList(ColorStateList.valueOf(pal.surfaceAlt));
         b.setStrokeColor(ColorStateList.valueOf(pal.border));
         b.setStrokeWidth(Math.max(1, Ui.dp(this, 1)));
@@ -1698,6 +1714,7 @@ public class MainActivity extends AppCompatActivity {
         e.setBackground(Ui.rounded(pal.surfaceAlt, pal.border, 10, this));
         e.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
         e.setTextSize(15);
+        e.setTypeface(Ui.uiFont(this, false));
         if (multiline) {
             e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             e.setMinLines(3);
@@ -2006,14 +2023,114 @@ public class MainActivity extends AppCompatActivity {
         if (saved > 0) scroll.post(() -> scroll.scrollTo(saved, 0));
     }
 
+    private TextView verdictChip(String label, int color, boolean zero) {
+        TextView chip = Ui.text(this, label, 11,
+                zero ? pal.muted : color, true);
+        chip.setBackground(Ui.rounded(pal.surface, pal.border, 20, this));
+        chip.setPadding(Ui.dp(this, 9), Ui.dp(this, 4),
+                Ui.dp(this, 9), Ui.dp(this, 4));
+        if (zero) chip.setAlpha(0.45f);
+        LinearLayout.LayoutParams lp = Ui.wrapWrap();
+        lp.rightMargin = Ui.dp(this, 6);
+        chip.setLayoutParams(lp);
+        return chip;
+    }
+
+    private View metricCard(String label, String value, String sub,
+                            int barValue, int barMax, int accent) {
+        LinearLayout card = Ui.column(this);
+        card.setBackground(Ui.rounded(pal.surface, pal.border, 16, this));
+        card.setPadding(Ui.dp(this, 12), Ui.dp(this, 10),
+                Ui.dp(this, 12), Ui.dp(this, 10));
+        card.addView(Ui.monoLabel(this, label, 10, pal.muted));
+        TextView big = Ui.text(this, value, 20, pal.text, true);
+        big.setPadding(0, Ui.dp(this, 2), 0, 0);
+        card.addView(big);
+        if (barMax > 0) {
+            LinearProgressIndicator bar =
+                    new LinearProgressIndicator(this);
+            bar.setMax(Math.max(1, barMax));
+            bar.setProgress(Math.max(0, Math.min(barValue, barMax)));
+            bar.setIndicatorColor(accent);
+            bar.setTrackColor(pal.surfaceAlt);
+            bar.setTrackThickness(Ui.dp(this, 5));
+            LinearLayout.LayoutParams blp = Ui.matchWrap();
+            blp.topMargin = Ui.dp(this, 6);
+            bar.setLayoutParams(blp);
+            card.addView(bar);
+        }
+        TextView subView = Ui.text(this, sub, 11, pal.muted, false);
+        subView.setPadding(0, Ui.dp(this, 4), 0, 0);
+        card.addView(subView);
+        return card;
+    }
+
+    /** Grid metrik Akun prototipe: 2 kolom, 6 kartu, bukan 1 baris. */
+    private View metricGrid(HubPolicy.Strip strip, HubPolicy.Counts c,
+                            long automationCount, long proxyCount) {
+        LinearLayout grid = Ui.column(this);
+        LinearLayout.LayoutParams glp = Ui.matchWrap();
+        glp.topMargin = Ui.dp(this, 10);
+        grid.setLayoutParams(glp);
+        Store.Account active = identityAccount();
+        View[] cards = {
+            metricCard("Akun aktif",
+                    active == null ? "—" : active.name,
+                    active == null ? "belum dipilih" : statusText(active),
+                    -1, 0, pal.accent),
+            metricCard("Sesi hangat",
+                    strip.sessions + "/" + effectiveMaxWarm(),
+                    "preset " + capPresetText(),
+                    strip.sessions, effectiveMaxWarm(), pal.lampOnline),
+            metricCard("Otomasi",
+                    automationCount + "/" + store.accounts.size(),
+                    "akun otomasi menyala",
+                    (int) automationCount, store.accounts.size(),
+                    pal.lampWork),
+            metricCard("Perlu login", String.valueOf(c.needsLogin),
+                    c.needsLogin == 0 ? "semua sesi sehat"
+                            : "ketuk Perbaiki untuk saring",
+                    -1, 0, pal.lampLogin),
+            metricCard("Unduhan",
+                    String.valueOf(store.counter("downloadCount")),
+                    "unduhan dalam app tercatat",
+                    -1, 0, pal.accent2),
+            metricCard("Proxy",
+                    store.globalProxyEnabled() ? "Global"
+                            : proxyCount + " akun",
+                    store.globalProxyEnabled()
+                            ? "proxy global menyala"
+                            : "proxy per akun menyala",
+                    -1, 0, pal.lampQueue),
+        };
+        for (int i = 0; i < cards.length; i += 2) {
+            LinearLayout row = Ui.row(this);
+            LinearLayout.LayoutParams rlp = Ui.matchWrap();
+            if (i > 0) rlp.topMargin = Ui.dp(this, 8);
+            row.setLayoutParams(rlp);
+            LinearLayout.LayoutParams left = Ui.weight();
+            left.rightMargin = Ui.dp(this, 4);
+            cards[i].setLayoutParams(left);
+            row.addView(cards[i]);
+            LinearLayout.LayoutParams right = Ui.weight();
+            right.leftMargin = Ui.dp(this, 4);
+            cards[i + 1].setLayoutParams(right);
+            row.addView(cards[i + 1]);
+            grid.addView(row);
+        }
+        return grid;
+    }
+
     /** Hero lobi Menara Lampu: strip jujur + menara mini +
      *  perhatian nyata + Setujui semua + pintu bubble + feed. */
     private View heroLobby(List<HubPolicy.Panel> panels) {
         HubPolicy.Counts c = HubPolicy.counts(panels);
         HubPolicy.Strip strip = HubPolicy.strip(panels);
         LinearLayout hero = Ui.column(this);
-        hero.setBackground(Ui.ripple(pal.surface, pal.border, 20,
-                this, pal.surfaceAlt));
+        hero.setBackground(Ui.gradient(
+                Ui.tint(pal.surface, pal.accent, 0.35f),
+                Ui.tint(pal.surface, pal.accent2, 0.18f), 24, this));
+        hero.setElevation(Ui.dp(this, 2));
         hero.setMinimumHeight(Ui.dp(this, 128));
         hero.setPadding(Ui.dp(this, 14), Ui.dp(this, 12),
                 Ui.dp(this, 14), Ui.dp(this, 12));
@@ -2043,7 +2160,41 @@ public class MainActivity extends AppCompatActivity {
         stripRow.addView(Ui.text(this, "Siap " + strip.ready,
                 14, strip.ready > 0 ? pal.lampOnline : pal.muted,
                 true));
+        // Verdict prototipe: n perlu perhatian + chips
+        // sehat/perhatian/kritis (nol tetap tampil redup) +
+        // terakhir dicek + Perbaiki menyaring perhatian.
+        int verdictAttention = c.pending + c.needsLogin;
+        LinearLayout verdictRow = Ui.row(this);
+        verdictRow.addView(Ui.text(this, verdictAttention
+                        + " akun perlu perhatian", 15, pal.text, true),
+                Ui.weight());
+        MaterialButton fixBtn = ghostButton("Perbaiki");
+        fixBtn.setMinHeight(Ui.dp(this, 48));
+        fixBtn.setOnClickListener(v -> {
+            accountFilter = "Perhatian";
+            render();
+        });
+        verdictRow.addView(fixBtn);
+        hero.addView(verdictRow);
+        LinearLayout verdictChips = Ui.row(this);
+        verdictChips.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 2));
+        verdictChips.addView(verdictChip("Sehat " + strip.ready,
+                pal.lampOnline, strip.ready == 0));
+        verdictChips.addView(verdictChip("Perhatian " + verdictAttention,
+                pal.lampWork, verdictAttention == 0));
+        verdictChips.addView(verdictChip("Kritis " + c.needsLogin,
+                pal.lampLogin, c.needsLogin == 0));
+        verdictChips.addView(Ui.text(this, hubLastCheckedAt > 0
+                        ? "terakhir dicek " + Ui.relativeTime(hubLastCheckedAt)
+                        : "belum dicek", 11, pal.muted, false));
+        hero.addView(verdictChips);
         hero.addView(stripRow);
+        // Grid metrik prototipe persis: 2 kolom x 6 kartu jujur.
+        long automationCount = store.accounts.stream()
+                .filter(this::anyAutomation).count();
+        long proxyCount = store.accounts.stream()
+                .filter(a -> a.proxyEnabled).count();
+        hero.addView(metricGrid(strip, c, automationCount, proxyCount));
         TowerMiniView tower = new TowerMiniView(this);
         tower.setData(panels, pal, id -> openAccount(id));
         tower.setAnim(anim, appInForeground && imeBottomPx == 0
@@ -2251,7 +2402,7 @@ public class MainActivity extends AppCompatActivity {
             chipLine.addView(chip);
         }
         android.widget.HorizontalScrollView chipScroll =
-                new android.widget.HorizontalScrollView(this);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         styleChipScroll(chipScroll, false);
         chipScroll.addView(chipRow);
         LinearLayout.LayoutParams cslp = Ui.matchWrap();
@@ -2327,7 +2478,7 @@ public class MainActivity extends AppCompatActivity {
             none.addView(all);
             col.addView(none);
         } else {
-            RecyclerView list = new RecyclerView(this);
+            RecyclerView list = opaqueScroll(new RecyclerView(this), pal.bg);
             list.setLayoutManager(new LinearLayoutManager(this));
             list.setNestedScrollingEnabled(false);
             HubPanelAdapter adapter =
@@ -2563,7 +2714,7 @@ public class MainActivity extends AppCompatActivity {
             swatchViews.add(sw);
             swatches.addView(sw);
         }
-        android.widget.HorizontalScrollView hsv = new android.widget.HorizontalScrollView(this);
+        android.widget.HorizontalScrollView hsv = opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         hsv.addView(swatches);
         col.addView(hsv);
 
@@ -2757,7 +2908,7 @@ public class MainActivity extends AppCompatActivity {
             chipRow.addView(chip);
         }
         android.widget.HorizontalScrollView chipScroll =
-                new android.widget.HorizontalScrollView(this);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         chipScroll.setHorizontalScrollBarEnabled(false);
         chipScroll.addView(chipRow);
         LinearLayout.LayoutParams cslp = Ui.matchWrap();
@@ -2779,7 +2930,7 @@ public class MainActivity extends AppCompatActivity {
             texts.addView(pv);
             LinearLayout meta = Ui.row(this);
             meta.setPadding(0, Ui.dp(this, 6), 0, 0);
-            meta.addView(smallChip(p.category, pal.text, pal.surfaceAlt));
+            meta.addView(smallChip(p.category, pal.onAccent, Ui.AVATAR_COLORS[Math.abs(p.category.hashCode()) % Ui.AVATAR_COLORS.length]));
             java.util.regex.Matcher vm = java.util.regex.Pattern
                     .compile("\\{([^{}]{1,40})\\}").matcher(p.body);
             java.util.LinkedHashSet<String> vars =
@@ -3604,7 +3755,7 @@ public class MainActivity extends AppCompatActivity {
             swatches.addView(item);
         }
         android.widget.HorizontalScrollView swatchScroll =
-                new android.widget.HorizontalScrollView(this);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         swatchScroll.setHorizontalScrollBarEnabled(false);
         swatchScroll.addView(swatches);
         lookCard.addView(swatchScroll);
@@ -5164,7 +5315,7 @@ public class MainActivity extends AppCompatActivity {
             chipRow.addView(chip);
         }
         android.widget.HorizontalScrollView chipScroll =
-                new android.widget.HorizontalScrollView(this);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         styleChipScroll(chipScroll, true);
         chipScroll.addView(chipRow);
         col.addView(chipScroll);
@@ -5196,7 +5347,7 @@ public class MainActivity extends AppCompatActivity {
                     "Belum ada akun. Tambah akun dulu di tab Akun.",
                     13, pal.muted, false));
         }
-        RecyclerView list = new RecyclerView(this);
+        RecyclerView list = opaqueScroll(new RecyclerView(this), pal.bg);
         list.setLayoutManager(new LinearLayoutManager(this));
         hubAdapter = new HubPanelAdapter(HubPanelAdapter.MODE_HUB);
         list.setAdapter(hubAdapter);
@@ -5290,7 +5441,7 @@ public class MainActivity extends AppCompatActivity {
         addRoom.setOnClickListener(v -> showRoomDialog(null));
         chips.addView(addRoom);
         android.widget.HorizontalScrollView chipScroll =
-                new android.widget.HorizontalScrollView(this);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         chipScroll.setHorizontalScrollBarEnabled(false);
         chipScroll.addView(chips);
         col.addView(chipScroll);
@@ -5478,7 +5629,7 @@ public class MainActivity extends AppCompatActivity {
                 + (pool.containsKey(a.id) ? " · sesi termuat" : " · tidur"),
                 11, statusColor(a), false));
         bar.addView(texts, Ui.weight());
-        MaterialButton ganti = ghostButton("Ganti");
+        MaterialButton ganti = ghostButton("Ganti ›");
         ganti.setOnClickListener(v -> showAccountPicker());
         bar.addView(ganti);
         bar.setOnClickListener(v -> showAccountPicker());
@@ -5718,6 +5869,8 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
             FrameLayout host = new FrameLayout(MainActivity.this);
+            host.setBackgroundColor(opaque(pal.bg));
+            host.setClipChildren(true); host.setClipToPadding(true);
             host.setLayoutParams(new RecyclerView.LayoutParams(
                     mode == MODE_RAIL
                             ? ViewGroup.LayoutParams.WRAP_CONTENT
@@ -5737,10 +5890,8 @@ public class MainActivity extends AppCompatActivity {
                     : mode == MODE_ACCOUNT ? accountPanelRow(p, a)
                     : hubPanelRow(p, a);
             attach(host, row);
-            if (anim != null && mode != MODE_RAIL
-                    && entranceGeneration == anim.generation()) {
-                anim.animateIn(row, position);
-            }
+            // v1.2.0: bind saat scroll TIDAK entrance (alpha0
+            // replay = ghosting); stagger hanya layar masuk.
         }
 
         @Override
@@ -5837,9 +5988,11 @@ public class MainActivity extends AppCompatActivity {
     private View accountPanelRow(HubPolicy.Panel p, Store.Account a) {
         boolean compact = store.accounts.size() > 12;
         LinearLayout row = Ui.row(this);
-        row.setBackground(Ui.ripple(pal.surface,
-                a.id.equals(activeAccountId) ? pal.accent : pal.border,
-                18, this, pal.surfaceAlt));
+        int identityColor = Ui.AVATAR_COLORS[Math.abs(a.id.hashCode()) % Ui.AVATAR_COLORS.length];
+        row.setBackground(Ui.ripple(Ui.tint(pal.surface, identityColor, 0.22f),
+                a.id.equals(activeAccountId) ? pal.accent : identityColor,
+                20, this, pal.surfaceAlt));
+        row.setElevation(Ui.dp(this, 1));
         row.setPadding(Ui.dp(this, 12), Ui.dp(this, compact ? 6 : 10),
                 Ui.dp(this, 8), Ui.dp(this, compact ? 6 : 10));
         row.addView(lampDot(p, pulseIndexCounter++));
@@ -8868,11 +9021,12 @@ public class MainActivity extends AppCompatActivity {
         // Menu ringkas gelembung: identitas, ganti akun, semua
         // fungsi chrome/menu lama terenumerasi di sini.
         android.widget.ScrollView menuScroll =
-                new android.widget.ScrollView(this);
+                opaqueScroll(new android.widget.ScrollView(this), pal.surface);
         menuScroll.setBackground(Ui.rounded(opaque(pal.surface),
                 pal.border, 20, this));
         menuScroll.setElevation(Ui.dp(this, WebLoadPolicy.Z_DOCK));
         LinearLayout menu = Ui.column(this);
+        menu.setBackgroundColor(opaque(pal.surface));
         menu.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
                 Ui.dp(this, 8), Ui.dp(this, 8));
         LinearLayout identity = Ui.row(this);
@@ -8905,7 +9059,7 @@ public class MainActivity extends AppCompatActivity {
         menu.addView(autoChip);
         menu.addView(Ui.text(this, "Ganti akun", 12, pal.muted, true));
         android.widget.HorizontalScrollView avatarScroll =
-                new android.widget.HorizontalScrollView(this);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
         avatarScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout avatarRow = Ui.row(this);
         for (Store.Account acc : store.accounts) {

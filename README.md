@@ -1,4 +1,4 @@
-# My Muses v1.1.5
+# My Muses v1.2.0
 
 Manajer multi-akun Muse untuk Android. Tiap akun punya tab WebView dengan
 sesi login terisolasi, jadi pindah akun tidak perlu login ulang.
@@ -128,7 +128,7 @@ Karena package berbeda, akun perlu login sekali lagi di app ini.
   akun baru antre dengan pesan jelas bila semua slot dipakai
   akun yang bekerja.
 
-## Yang baru di v1.1.5
+## Yang baru di v1.2.0
 
 - Transisi tab tanpa dobel, skeleton bernama saat ganti akun, sheet Setelan maks 70% layar, gelembung pudar 2 detik, chip filter muat 360dp.
 
@@ -368,3 +368,4 @@ bersih bila perlu), buka Ruang Tim → Diskusi 2 akun, pilih akun A/B
 dan topik, mulai 2 giliran untuk uji. Stop kapan saja dari bar
 diskusi. Draf kamu di composer tidak pernah ditimpa; sisa prompt
 diskusi ditawarkan dikosongkan satu ketuk.
+- Dashboard Akun persis prototipe ruang: verdict chips sehat/perhatian/kritis (nol redup), terakhir dicek, Perbaiki, grid metrik 2 kolom 6 kartu (akun aktif, sesi hangat bar, otomasi bar, perlu login, unduhan, proxy), font bundel Plus Jakarta Sans + JetBrains Mono (OFL disertakan). Identity bar Tim/Prompt; Web deviasi eksplisit full-bleed satu gelembung identitas (keputusan Jek), bukan identity bar permanen.

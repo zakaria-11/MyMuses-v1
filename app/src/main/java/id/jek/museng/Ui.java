@@ -150,6 +150,60 @@ public final class Ui {
 
     private Ui() { }
 
+    // Font bundel prototipe ruang (v1.2.0): Plus Jakarta Sans UI +
+    // JetBrains Mono label teknis, OFL disertakan di assets/fonts.
+    // Fallback aman ke font sistem bila asset gagal dimuat.
+    private static Typeface jakarta;
+    private static Typeface jakartaBold;
+    private static Typeface mono;
+    private static Typeface monoBold;
+    private static boolean fontsTried;
+
+    private static void loadFonts(Context ctx) {
+        if (fontsTried) return;
+        fontsTried = true;
+        try {
+            Typeface base = Typeface.createFromAsset(ctx.getAssets(),
+                    "fonts/PlusJakartaSans.ttf");
+            jakarta = Typeface.create(base, 400, false);
+            jakartaBold = Typeface.create(base, 700, false);
+        } catch (Throwable ignored) {
+            jakarta = Typeface.DEFAULT;
+            jakartaBold = Typeface.DEFAULT_BOLD;
+        }
+        try {
+            Typeface base = Typeface.createFromAsset(ctx.getAssets(),
+                    "fonts/JetBrainsMono.ttf");
+            mono = Typeface.create(base, 400, false);
+            monoBold = Typeface.create(base, 700, false);
+        } catch (Throwable ignored) {
+            mono = Typeface.MONOSPACE;
+            monoBold = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
+        }
+    }
+
+    public static Typeface uiFont(Context ctx, boolean bold) {
+        loadFonts(ctx);
+        return bold ? jakartaBold : jakarta;
+    }
+
+    public static Typeface monoFont(Context ctx, boolean bold) {
+        loadFonts(ctx);
+        return bold ? monoBold : mono;
+    }
+
+    /** Label teknis uppercase JetBrains Mono prototipe. */
+    public static TextView monoLabel(Context ctx, String s, float sizeSp,
+                                     int color) {
+        TextView t = new TextView(ctx);
+        t.setText(s.toUpperCase(java.util.Locale.ROOT));
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
+        t.setTextColor(color);
+        t.setTypeface(monoFont(ctx, true));
+        t.setLetterSpacing(0.08f);
+        return t;
+    }
+
     public static int dp(Context ctx, float v) {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, v, ctx.getResources().getDisplayMetrics()));
@@ -170,6 +224,21 @@ public final class Ui {
         return d;
     }
 
+    /** Gradien identitas hero/kartu (v1.2.0 design nyata). */
+    public static GradientDrawable gradient(int c1, int c2, float radiusDp, Context ctx) {
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{opaqueFill(c1), opaqueFill(c2)});
+        d.setCornerRadius(dp(ctx, radiusDp));
+        return d;
+    }
+    /** Campur warna identitas ke permukaan (kartu berwarna). */
+    public static int tint(int base, int color, float ratio) {
+        int r=(int)(Color.red(base)*(1-ratio)+Color.red(color)*ratio);
+        int g=(int)(Color.green(base)*(1-ratio)+Color.green(color)*ratio);
+        int b=(int)(Color.blue(base)*(1-ratio)+Color.blue(color)*ratio);
+        return 0xFF000000|(r<<16)|(g<<8)|b;
+    }
     public static GradientDrawable circle(int fill) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
@@ -182,7 +251,7 @@ public final class Ui {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setTypeface(uiFont(ctx, bold));
         return t;
     }
 
@@ -230,7 +299,7 @@ public final class Ui {
         }
         t.setText(letter);
         t.setTextColor(Color.WHITE);
-        t.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        t.setTypeface(uiFont(ctx, true));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeDp * 0.42f);
         t.setGravity(Gravity.CENTER);
         t.setBackground(circle(color));
