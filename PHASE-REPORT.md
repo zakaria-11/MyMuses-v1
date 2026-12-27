@@ -30,3 +30,10 @@
 ## Fase 5 — Build
 - Menunggu audit selesai, lalu build final + gate penuh + tamper merah.
 - Belum teruji HP fisik.
+
+## Tambahan 22:18 — Approval, Diskusi, Web, Panel ringkas
+- Form Approval Izin + Minta izin dihapus dari Ruang Tim; pipeline dedupe/guard/Setujui semua tetap, log sensitif dialihkan ke feed. Kartu kosong Polling/Stok/Skill/Statistik menyusut 1 baris tap-buka.
+- Diskusi akar selector: ekstraksi berlapis assistant/testid/main-prose/main-article/markdown + fallback ekor body sesudah echo bingkai (hanya halaman ber-main), diagnostik source/kandidat, baseline node+hash, penyelamatan transkrip sekali sebelum menyerah, draf leftover dialog Kosongkan & mulai, draf user Buka akun tidak ditimpa, cara pakai di dialog + README.
+- Web rombak: chrome 56dp satu baris ikon vektor, dock avatar hide-slide pegangan separuh avatar, skeleton pal.bg avatar+nama+keadaan, toolbar 5 tombol 56x48 berlabel, pill URL/rel horizontal/glyph mungil dibuang, Back tutup dock.
+- Panel ringkas maks 55% layar, header 1 baris, avatar horizontal ketuk pindah, grid ikon 3 kolom, otomasi 1 baris tap-buka, bubble 52dp snap tepi separuh sembunyi pulse hanya bekerja/izin.
+- Gate 98 checks hijau, BUILD_OK, fingerprint identik, invoke API terlarang app 0. Belum teruji HP fisik.

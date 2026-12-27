@@ -62,12 +62,6 @@ Karena package berbeda, akun perlu login sekali lagi di app ini.
   ditunda sampai pengguna mengonfirmasi unduhan. Label final
   kartu izin "Gunakan browser" dikenali hanya dalam konteks
   kartu kuat; tombol penolakan tidak pernah diklik.
-- **Approval Izin bersih (v4.3.0):** entri akun+status+judul sama
-  tidak menumpuk — baris lama diperbarui waktunya dan dihitung
-  (×N). Tombol Hapus per entri + Bersihkan semua. Entri menunggu
-  kedaluwarsa setelah 1 jam tanpa laporan ulang; duplikat lama
-  dibersihkan otomatis saat update. Data akun/sesi/pengaturan
-  tidak disentuh.
 - **Audit bug fungsional (v4.3.0):** radio dialog Diskusi lewat
   helper standar ber-ID (semua radio/checkbox/switch satu helper),
   reload resume me-render ulang bila data berubah dan merge
@@ -210,8 +204,7 @@ Karena package berbeda, akun perlu login sekali lagi di app ini.
 - Sesi mengambang: bubble ⚡ di atas aplikasi lain untuk pindah akun,
   kirim prompt cepat, dan nyala/matikan otomasi akun terpilih.
 - Ruang Tim: ruangan/divisi, chat ruangan dengan mention @nama, polling,
-  kartu approval Setuju/Tolak (permintaan sensitif yang dilewati otomasi
-  otomatis jadi kartu di sini), papan stok konten menunggu→ACC→tayang,
+  papan stok konten menunggu→ACC→tayang,
   daftar skill + transfer skill ke akun/ruangan, statistik aktivitas tim.
   Pesan ruangan biasa diteruskan ke akun anggota lewat antrean broadcast
   (diisi ke composer, pengguna menekan Kirim di tiap akun).
@@ -327,3 +320,12 @@ Ekspor backup berisi daftar akun, prompt, otomasi per akun, proxy, tema,
 dan data Ruang Tim. Sesi login/cookie tidak ikut: cookie per profil
 WebView tidak bisa dikeluarkan Android, dan file sesi adalah kunci
 master akun. Pindah HP = impor backup, lalu login ulang sekali per akun.
+
+
+## Diskusi 2 akun — cara pakai
+
+Kedua akun sudah login, composer chat keduanya kosong (mulai chat
+bersih bila perlu), buka Ruang Tim → Diskusi 2 akun, pilih akun A/B
+dan topik, mulai 2 giliran untuk uji. Stop kapan saja dari bar
+diskusi. Draf kamu di composer tidak pernah ditimpa; sisa prompt
+diskusi ditawarkan dikosongkan satu ketuk.

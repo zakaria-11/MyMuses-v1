@@ -1063,51 +1063,112 @@
   }
 
   // Last assistant message text ('' when none is readable yet).
-  window.__musengLastReply = function (t) {
-    if (!tokenOk(t)) return '';
-    try {
-      var nodes = document.querySelectorAll(
-        '[data-message-author-role="assistant"]');
-      for (var i = nodes.length - 1; i >= 0; i--) {
-        var t = (nodes[i].innerText || nodes[i].textContent || '').trim();
-        if (t.length >= 2) return t.slice(0, 4000);
+  // Ekstraksi balasan berlapis (akar bug diskusi: selector lama
+  // data-message-author-role/markdown tidak cocok muse.ai,
+  // sehingga balasan nyata tidak pernah tertangkap).
+  var REPLY_SELECTORS = [
+    ['assistant-role', '[data-message-author-role="assistant"]'],
+    ['message-testid', '[data-testid*="message"]'],
+    ['main-prose', 'main [class*="prose"]'],
+    ['main-article', 'main article'],
+    ['main-markdown', '[role="main"] [class*="markdown"], main [class*="markdown"]'],
+    ['article', 'article'],
+    ['markdown', '.markdown']
+  ];
+  function cleanReplyText(t) {
+    return String(t || '').replace(/\r\n/g, '\n').trim();
+  }
+  function bodyTailReply() {
+    var body = cleanReplyText(document.body
+      && (document.body.innerText || document.body.textContent));
+    if (!body) return '';
+    var frame = body.lastIndexOf('[Diskusi Tim My Muses');
+    if (frame >= 0) {
+      var endMark = body.indexOf('Aja yang memutuskan.', frame);
+      if (endMark >= 0) {
+        return cleanReplyText(
+          body.slice(endMark + 'Aja yang memutuskan.'.length))
+          .slice(0, 4000);
       }
-      // Fallback: last rendered markdown/article block. The native
-      // side compares against a pre-send baseline and rejects text
-      // containing the discussion frame, so the user's own prompt
-      // echo is not mistaken for a reply.
-      var blocks = document.querySelectorAll('.markdown, article');
-      for (var j = blocks.length - 1; j >= 0; j--) {
-        var b = (blocks[j].innerText || blocks[j].textContent || '').trim();
-        if (b.length >= 2) return b.slice(0, 4000);
-      }
-      return '';
-    } catch (e) {
       return '';
     }
+    return body.slice(-4000);
+  }
+  function extractReply() {
+    var total = 0;
+    for (var s = 0; s < REPLY_SELECTORS.length; s++) {
+      var nodes = [];
+      try {
+        nodes = document.querySelectorAll(REPLY_SELECTORS[s][1]);
+      } catch (e) { nodes = []; }
+      total += nodes.length;
+      for (var i = nodes.length - 1; i >= 0; i--) {
+        var t = cleanReplyText(
+          nodes[i].innerText || nodes[i].textContent);
+        if (t.length >= 2
+            && t.indexOf('[Diskusi Tim My Muses') < 0) {
+          return { text: t.slice(0, 4000),
+            source: REPLY_SELECTORS[s][0],
+            candidateCount: total, nodeCount: nodes.length };
+        }
+      }
+    }
+    // Fallback body hanya di halaman chat ber-main; halaman
+    // login/settings tanpa main tidak dibaca body-nya.
+    var hasMain = false;
+    try {
+      hasMain = !!document.querySelector('main, [role="main"]');
+    } catch (e) { hasMain = false; }
+    var tail = hasMain ? bodyTailReply() : '';
+    return { text: tail, source: tail ? 'body-tail' : 'none',
+      candidateCount: total, nodeCount: 0 };
+  }
+  function composerDraftKind(el) {
+    if (!el) return 'empty';
+    var t = composerText(el).trim();
+    if (!t) return 'empty';
+    if (t.indexOf('[Diskusi Tim My Muses') >= 0) {
+      return 'discussion-leftover';
+    }
+    return 'user';
+  }
+
+  window.__musengLastReply = function (t) {
+    if (!tokenOk(t)) return '';
+    try { return extractReply().text; } catch (e) { return ''; }
   };
 
   // One-call probe for the native discussion engine.
   window.__musengProbe = function (t) {
-    if (!tokenOk(t)) {
-      return JSON.stringify({ composer: false, composerEmpty: false,
-        working: false, needsAuth: false, pendingApproval: false,
-        lastReply: '' });
-    }
+    var empty = { composer: false, composerEmpty: false,
+      working: false, needsAuth: false, pendingApproval: false,
+      lastReply: '', lastReplySource: 'none',
+      replyCandidateCount: 0, replyNodeCount: 0,
+      composerDraftKind: 'empty', composerDraft: '' };
+    if (!tokenOk(t)) return JSON.stringify(empty);
     try {
       var el = findComposer();
+      var auth = needsAuthNow();
+      // Halaman login: jangan baca body untuk balasan.
+      var reply = auth
+        ? { text: '', source: 'none', candidateCount: 0,
+            nodeCount: 0 }
+        : extractReply();
       return JSON.stringify({
         composer: !!el,
         composerEmpty: el ? !composerText(el).trim() : false,
         working: isWorkingNow(),
-        needsAuth: needsAuthNow(),
+        needsAuth: auth,
         pendingApproval: hasPendingApproval(),
-        lastReply: window.__musengLastReply(t)
+        lastReply: reply.text,
+        lastReplySource: reply.source,
+        replyCandidateCount: reply.candidateCount,
+        replyNodeCount: reply.nodeCount,
+        composerDraftKind: composerDraftKind(el),
+        composerDraft: el ? composerText(el).slice(0, 4000) : ''
       });
     } catch (e) {
-      return JSON.stringify({ composer: false, composerEmpty: false,
-        working: false, needsAuth: false, pendingApproval: false,
-        lastReply: '' });
+      return JSON.stringify(empty);
     }
   };
 

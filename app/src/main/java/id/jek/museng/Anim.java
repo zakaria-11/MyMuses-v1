@@ -136,6 +136,21 @@ final class Anim {
                 .setInterpolator(EASE).start();
     }
 
+    /** Slide+fade dock 220ms; reduce = snap nilai akhir. */
+    void slideFade(View v, float fromX) {
+        if (v == null) return;
+        v.animate().cancel();
+        if (!enabled) {
+            v.setAlpha(1f); v.setTranslationX(0f);
+            return;
+        }
+        guardDetach(v);
+        v.setAlpha(0f);
+        v.setTranslationX(fromX);
+        v.animate().alpha(1f).translationX(0f)
+                .setDuration(220).setInterpolator(EASE).start();
+    }
+
     void shake(View v) {
         if (v == null || !enabled) return;
         guardDetach(v);

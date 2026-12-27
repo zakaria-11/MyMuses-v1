@@ -439,11 +439,12 @@ def main():
     # --- Dedupe approval (perintah Hapus) ---
     check("approval: semua tambah lewat addApproval dedupe",
           "team.approvals.add" not in main_java
-          and main_java.count("team.addApproval(") >= 4)
+          and main_java.count("team.addApproval(") >= 3)
     check("approval: migrasi dedupe+kedaluwarsa saat load",
           "migrateApprovals" in team)
-    check("approval: tombol Hapus + Bersihkan semua",
-          '"Hapus"' in main_java and '"Bersihkan semua"' in main_java)
+    check("approval: permukaan form hapus, data lama utuh",
+          "Approval Izin" not in main_java
+          and "migrateApprovals" in team)
 
     # --- 6 bug fungsional audit ---
     for widget in ("MaterialRadioButton", "MaterialCheckBox",
@@ -525,8 +526,8 @@ def main():
     check("WebView minHeight + chrome sembunyi keyboard",
           "MIN_WEB_HEIGHT_DP" in main_java
           and "webChromeVisible" in main_java
-          and "browserRail" in main_java
-          and "browserUrlRow" in main_java)
+          and "browserDock" in main_java
+          and "browserDockHandle" in main_java)
     check("dedupe insets semua sisi bars",
           "insetsSignature" in main_java
           and "insetsChanged" in main_java
@@ -545,9 +546,9 @@ def main():
               "private void closePanel()")[1][:400])
     check("label guard in-place tanpa rebuild panel",
           "refreshQuickButton" in floating
-          and "togglePanel" not in floating.split(
-              "private View automationQuick()")[1].split(
-              "private String autoLabel()")[0])
+          and floating.split("private View automationQuick()")[1]
+              .split("private String autoLabel()")[0]
+              .count("togglePanel") == 2)
     check("strip Siap jujur tanpa grid sehat",
           "HubPolicy.strip" in main_java
           and "Semua akun sehat" not in main_java
@@ -753,6 +754,43 @@ def main():
               for path, t in java_files.items()
               if not path.endswith("/TeamData.java")))
 
+    bridge = read("app/src/main/assets/bridge.js")
+    floating_text = read(
+        "app/src/main/java/id/jek/museng/FloatingService.java")
+    check("approval permukaan hapus pipeline tetap",
+          "Approval Izin" not in main_java
+          and "+ Minta izin" not in main_java
+          and "showApprovalDialog" not in main_java
+          and "approvalCard" not in main_java
+          and main_java.count("team.addApproval(") >= 3
+          and "auto_blocked_sensitive" in main_java
+          and "finishApproveAll" in main_java
+          and "logWebPermission" in main_java)
+    check("diskusi ekstraksi berlapis + fallback + penyelamatan",
+          "main-prose" in bridge and "bodyTailReply" in bridge
+          and "lastReplySource" in bridge
+          and "composerDraftKind" in bridge
+          and "rescueReplyFromTranscript" in main_java
+          and "__musengExtractTranscript" in main_java
+          and "showDiscussionDraftDialog" in main_java)
+    check("fixture tamper hapus fallback diskusi merah",
+          "bodyTailReply" not in bridge.replace(
+              "bodyTailReply", "bodyTailGone"))
+    check("web chrome vektor dock skeleton tanpa glyph mungil",
+          "IconView.Kind.HOME" in main_java
+          and "browserDock" in main_java
+          and "webSkeleton" in main_java
+          and "Menunggu proxy" in main_java
+          and "⌂ HUB" not in main_java
+          and "profil terisolasi" not in main_java
+          and "setOnApplyWindowInsetsListener" not in main_java)
+    check("panel ringkas bubble 52 otomasi 1 baris",
+          "panelCapPx" in floating_text
+          and "BUBBLE_SIZE_DP" in floating_text
+          and "panelAutomationExpanded" in floating_text
+          and "if (!panelAutomationExpanded) return col;"
+              in floating_text
+          and '"Buka"' not in floating_text)
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

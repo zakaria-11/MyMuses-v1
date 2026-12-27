@@ -15,6 +15,7 @@ let composer = null;
 let buttons = [];
 let assistantNodes = [];
 let markdownNodes = [];
+let proseNodes = [];
 
 function fakeEl(opts) {
   const el = {
@@ -43,10 +44,11 @@ const documentStub = {
   hidden: true, // keep the bridge scan loop inert
   readyState: 'complete',
   body: { innerText: 'halaman chat muse yang sudah login dan cukup panjang' },
-  querySelector() { return null; },
+  querySelector(sel) { return sel.includes('main') ? {} : null; },
   querySelectorAll(sel) {
     if (sel.includes('textarea')) return composer ? [composer] : [];
     if (sel.includes('data-message-author-role="assistant"')) return assistantNodes;
+    if (sel.includes('prose')) return proseNodes;
     if (sel.includes('.markdown')) return markdownNodes;
     if (sel.includes('button')) return buttons;
     return [];
@@ -182,7 +184,40 @@ assistantNodes = [];
 markdownNodes = [fakeEl({ tag: 'DIV', text: 'dari markdown terakhir' })];
 assert.strictEqual(sandbox.__musengLastReply(TOK), 'dari markdown terakhir');
 markdownNodes = [];
+documentStub.body.innerText = '';
 assert.strictEqual(sandbox.__musengLastReply(TOK), '');
+// DOM muse.ai tanpa selector lama: kandidat main/prose tertangkap.
+proseNodes = [fakeEl({ tag: 'DIV',
+  text: 'Halo, ini pembuka diskusi dari akun pertama.' })];
+assert.strictEqual(sandbox.__musengLastReply(TOK),
+  'Halo, ini pembuka diskusi dari akun pertama.');
+let probe2 = JSON.parse(sandbox.__musengProbe(TOK));
+assert.strictEqual(probe2.lastReplySource, 'main-prose');
+assert(probe2.replyCandidateCount >= 1);
+proseNodes = [];
+// Fallback ekor body: potong sesudah echo bingkai, echo ditolak.
+documentStub.body.innerText =
+  'sidebar chat lama [Diskusi Tim My Muses — giliran 1 dari 2] '
+  + 'instruksi panjang Aja yang memutuskan. '
+  + 'Balasan nyata sesudah bingkai diskusi.';
+assert.strictEqual(sandbox.__musengLastReply(TOK),
+  'Balasan nyata sesudah bingkai diskusi.');
+probe2 = JSON.parse(sandbox.__musengProbe(TOK));
+assert.strictEqual(probe2.lastReplySource, 'body-tail');
+documentStub.body.innerText =
+  'halaman chat muse yang sudah login dan cukup panjang';
+// Klasifikasi draf composer.
+composer = fakeEl({ tag: 'TEXTAREA',
+  value: '[Diskusi Tim My Muses — giliran 1] sisa' });
+assert.strictEqual(JSON.parse(sandbox.__musengProbe(TOK))
+  .composerDraftKind, 'discussion-leftover');
+composer = fakeEl({ tag: 'TEXTAREA', value: 'draf saya' });
+assert.strictEqual(JSON.parse(sandbox.__musengProbe(TOK))
+  .composerDraftKind, 'user');
+composer = fakeEl({ tag: 'TEXTAREA', value: '' });
+assert.strictEqual(JSON.parse(sandbox.__musengProbe(TOK))
+  .composerDraftKind, 'empty');
+console.log('reply layered extraction + draft kind: OK');
 
 composer = fakeEl({ tag: 'TEXTAREA', value: '' });
 const probe = JSON.parse(sandbox.__musengProbe(TOK));
@@ -381,10 +416,10 @@ assert.strictEqual(T.loopDelayMs(false, false), 1500, 'terlihat');
 assert.strictEqual(T.observerDelayMs(false, false), 350, 'terlihat');
 assert.strictEqual(T.loopDelayMs(false, true), 6000, 'hidden lama');
 assert.strictEqual(T.observerDelayMs(false, true), 6000, 'hidden lama');
-// Satu-satunya pembacaan teks body yang tersisa adalah fallback
+// Pembacaan teks body hanya fallback balasan diskusi +
 // extractTranscript — jalur scan/auth tidak membacanya sama sekali.
 assert.strictEqual(
-  (bridgeSrc.match(/document\.body\.innerText/g) || []).length, 1);
+  (bridgeSrc.match(/document\.body\.innerText/g) || []).length, 2);
 console.log('konstanta timing parked/terlihat/hidden: OK');
 
 // Harness bridge segar dengan timer palsu + penghitung akses

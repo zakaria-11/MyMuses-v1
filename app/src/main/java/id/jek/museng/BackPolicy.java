@@ -13,7 +13,7 @@ final class BackPolicy {
     enum Screen { ACCOUNTS, TEAM, PROMPTS, SETTINGS, BROWSER }
 
     enum Decision {
-        FINISH_CRASH, IGNORE_LOCKED, CLOSE_OVERLAY, CLOSE_FIND,
+        FINISH_CRASH, IGNORE_LOCKED, CLOSE_OVERLAY, CLOSE_FIND, CLOSE_DOCK,
         TO_HUB, TO_ACCOUNTS, EXIT
     }
 
@@ -21,15 +21,26 @@ final class BackPolicy {
                            boolean overlayOpen, boolean findBarVisible,
                            Screen screen) {
         return decide(crashScreen, locked, overlayOpen,
-                findBarVisible, screen, true);
+                findBarVisible, screen, true, false);
     }
 
     static Decision decide(boolean crashScreen, boolean locked,
                            boolean overlayOpen, boolean findBarVisible,
                            Screen screen, boolean teamHubMode) {
+        return decide(crashScreen, locked, overlayOpen,
+                findBarVisible, screen, teamHubMode, false);
+    }
+
+    static Decision decide(boolean crashScreen, boolean locked,
+                           boolean overlayOpen, boolean findBarVisible,
+                           Screen screen, boolean teamHubMode,
+                           boolean dockOpen) {
         if (crashScreen) return Decision.FINISH_CRASH;
         if (locked) return Decision.IGNORE_LOCKED;
         if (overlayOpen) return Decision.CLOSE_OVERLAY;
+        if (screen == Screen.BROWSER && dockOpen) {
+            return Decision.CLOSE_DOCK;
+        }
         if (screen == Screen.BROWSER && findBarVisible) {
             return Decision.CLOSE_FIND;
         }

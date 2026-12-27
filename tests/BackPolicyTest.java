@@ -45,6 +45,14 @@ public class BackPolicyTest {
         check("layar error selesai", BackPolicy.decide(true, false,
                 false, false, BackPolicy.Screen.BROWSER)
                 == BackPolicy.Decision.FINISH_CRASH);
+        check("dock terbuka ditutup dulu", BackPolicy.decide(
+                false, false, false, false,
+                BackPolicy.Screen.BROWSER, true, true)
+                == BackPolicy.Decision.CLOSE_DOCK);
+        check("dock menang atas bilah cari", BackPolicy.decide(
+                false, false, false, true,
+                BackPolicy.Screen.BROWSER, true, true)
+                == BackPolicy.Decision.CLOSE_DOCK);
         System.out.println("BACK_POLICY_TESTS_OK " + passed + "/" + passed);
     }
 }

@@ -13,6 +13,29 @@ package id.jek.museng;
  */
 public final class PanelLayoutPolicy {
 
+    /** Panel ringkas maks 55% tinggi layar. */
+    public static final int PANEL_MAX_HEIGHT_PERCENT = 55;
+    /** Bubble kecil maks 52dp. */
+    public static final int BUBBLE_SIZE_DP = 52;
+
+    public static int panelCapPx(int screenH) {
+        return Math.max(0, screenH) * PANEL_MAX_HEIGHT_PERCENT / 100;
+    }
+
+    /** Snap tepi separuh sembunyi: x boleh -setengah bubble
+     *  di kiri atau screen-setengah di kanan. */
+    public static int clampBubbleX(int x, int bubbleW, int screenW) {
+        int half = Math.max(0, bubbleW) / 2;
+        return Math.max(-half,
+                Math.min(x, Math.max(-half, screenW - half)));
+    }
+
+    public static int snapBubbleX(int x, int bubbleW, int screenW) {
+        int half = Math.max(0, bubbleW) / 2;
+        return x + bubbleW / 2 < screenW / 2
+                ? -half : Math.max(-half, screenW - half);
+    }
+
     private PanelLayoutPolicy() { }
 
     /** Cadangan bawah panel: nav atau keyboard, yang lebih besar. */

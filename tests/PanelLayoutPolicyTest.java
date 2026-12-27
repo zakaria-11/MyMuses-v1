@@ -105,6 +105,15 @@ public class PanelLayoutPolicyTest {
         check("bubble clamp cadangan nav",
                 PanelLayoutPolicy.clampY(2300, 192, 2400, 288, 0)
                         == 2400 - 288 - 192);
+        check("panel ringkas maks 55 persen layar",
+                PanelLayoutPolicy.PANEL_MAX_HEIGHT_PERCENT == 55
+                        && PanelLayoutPolicy.panelCapPx(2400) == 1320);
+        check("bubble maks 52dp",
+                PanelLayoutPolicy.BUBBLE_SIZE_DP <= 52);
+        check("bubble snap tepi separuh sembunyi",
+                PanelLayoutPolicy.snapBubbleX(10, 156, 1080) == -78
+                        && PanelLayoutPolicy.snapBubbleX(900, 156, 1080)
+                                == 1080 - 78);
         System.out.println("PANEL_LAYOUT_TESTS_OK " + passed + "/" + passed);
     }
 }
