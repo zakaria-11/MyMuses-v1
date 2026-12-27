@@ -1,7 +1,2 @@
-# Floor rilis lama terakhir sebelum reset skema: 4.3.4 (code 434)
-# di repo lama. Skema baru v1 mulai code 1000 / name 1.0.0 di repo
-# baru bersih; code wajib monoton di atas 434, name restart dari
-# 1.0.0 hanya boleh menyeberang pada code >= 1000 (kolom ketiga).
-# Setelah v1.0.0 terbit, floor diganti "1000 1.0.0" tanpa kolom
-# ketiga dan monoton name biasa berlaku lagi.
-434 4.3.4 1000
+# Floor rilis sebelumnya: v1.0.0 terbit di repo MyMuses-v1.
+1000 1.0.0

@@ -44,7 +44,9 @@ if [ "$APK_ONLY" -eq 0 ]; then
     app/src/main/java/id/jek/museng/CachePolicy.java \
     app/src/main/java/id/jek/museng/FileChooserParser.java \
     app/src/main/java/id/jek/museng/HubPolicy.java \
+    app/src/main/java/id/jek/museng/FeedPolicy.java \
     app/src/main/java/id/jek/museng/ImePolicy.java \
+    app/src/main/java/id/jek/museng/MotionPolicy.java \
     app/src/main/java/id/jek/museng/InternalIntentAuth.java \
     app/src/main/java/id/jek/museng/LinkPolicy.java \
     app/src/main/java/id/jek/museng/PanelLayoutPolicy.java \
@@ -54,14 +56,12 @@ if [ "$APK_ONLY" -eq 0 ]; then
     app/src/main/java/id/jek/museng/ViewTreeGuard.java \
     app/src/main/java/id/jek/museng/WebPermissionPolicy.java \
     tests/*Test.java
-  for t in AdaptiveCapPolicyTest ApprovalPolicyTest \
-      ApproveAllPolicyTest BackPolicyTest BridgeGatePolicyTest \
-      CachePolicyTest \
-      HubPolicyTest ImePolicyTest InternalIntentAuthTest LinkPolicyTest \
-      PanelLayoutPolicyTest \
-      PreSendGateTest SessionPoolPolicyTest \
-      SettingsAccordionPolicyTest ViewTreeGuardTest \
-      WebPermissionPolicyTest; do
+  # Auto-discover tes JVM: daftar = file *Test.java di tests/
+  # (FileChooserParserTest tanpa package dijalankan terpisah).
+  TESTS=$(ls tests/*Test.java | sed 's|tests/||; s|\.java$||' \
+      | grep -v '^FileChooserParserTest$' | sort)
+  if [ -z "$TESTS" ]; then echo "FAIL tidak ada tes JVM"; exit 1; fi
+  for t in $TESTS; do
     java -cp "$OUT" "id.jek.museng.$t" > "$OUT/$t.log" 2>&1 || {
       cat "$OUT/$t.log"; echo "FAIL $t"; exit 1; }
     tail -n 1 "$OUT/$t.log"

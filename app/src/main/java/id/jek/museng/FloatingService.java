@@ -36,6 +36,7 @@ import com.google.android.material.textfield.TextInputEditText;
 public class FloatingService extends Service {
 
     public static final String ACTION_STOP = "id.jek.museng.FLOATING_STOP";
+    static volatile boolean running;
 
     private WindowManager wm;
     private View bubble;
@@ -57,6 +58,10 @@ public class FloatingService extends Service {
     // Tinggi keyboard terakhir dari insets panel; panel di-clamp
     // di atasnya dan di atas bottom nav (bug HP v4.3.1).
     private int panelImeBottom;
+    // Draf prompt cepat selamat tutup-buka panel + rotasi (Fase 1).
+    private String panelPromptDraft = "";
+    private TextInputEditText panelPromptInput;
+    private Anim anim;
     private ImeInsetsWatcher panelImeWatcher;
     private int panelMaxHeightPx;
     private final android.os.Handler handler =
@@ -79,6 +84,7 @@ public class FloatingService extends Service {
     };
 
     private void closePanel() {
+        if (anim != null) anim.pauseAll();
         if (panelImeWatcher != null) {
             panelImeWatcher.detach();
             panelImeWatcher = null;
@@ -147,6 +153,25 @@ public class FloatingService extends Service {
         blp.gravity = Gravity.CENTER;
         b.setLayoutParams(blp);
         wrap.addView(b);
+        // Jendela bundar berlampu: titik status akun terpilih.
+        String bot = a != null ? store.runtimeStatus(a.id) : "";
+        boolean needsLogin = a != null
+                && ("logged_out".equals(a.authState)
+                        || "needs_auth".equals(bot));
+        int lamp = needsLogin ? pal.lampLogin
+                : "working".equals(bot) ? pal.lampWork
+                : store.runtimePendingApproval(
+                        a != null ? a.id : "") ? pal.lampLogin
+                : a != null && store.runtimeLoaded(a.id)
+                        && "authenticated".equals(a.authState)
+                        ? pal.lampOnline : pal.muted;
+        View lampDot = Ui.statusDot(this, lamp, 12);
+        FrameLayout.LayoutParams lampLp =
+                new FrameLayout.LayoutParams(Ui.dp(this, 12),
+                        Ui.dp(this, 12));
+        lampLp.gravity = Gravity.BOTTOM | Gravity.END;
+        lampDot.setLayoutParams(lampLp);
+        wrap.addView(lampDot);
         int attention = attentionCount();
         if (attention > 0) {
             TextView badge = new TextView(this);
@@ -156,13 +181,14 @@ public class FloatingService extends Service {
                     android.graphics.Typeface.BOLD);
             badge.setTextColor(0xFFFFFFFF);
             badge.setGravity(Gravity.CENTER);
-            badge.setBackground(Ui.circle(pal.danger));
+            badge.setBackground(Ui.circle(pal.lampLogin));
             int bs = Ui.dp(this, 22);
             FrameLayout.LayoutParams badgeLp =
                     new FrameLayout.LayoutParams(bs, bs);
             badgeLp.gravity = Gravity.TOP | Gravity.END;
             badge.setLayoutParams(badgeLp);
             wrap.addView(badge);
+            if (anim != null) anim.pop(badge);
         }
         wrap.setFilterTouchesWhenObscured(true);
         wrap.setOnTouchListener(new DragListener());
@@ -185,7 +211,7 @@ public class FloatingService extends Service {
         // menutupi nav (v4.3.3).
         bubbleParams.y = PanelLayoutPolicy.clampY(
                 bubbleParams.y, size, screenHeight(),
-                panelNavReserve(), 0);
+                panelNavReserve(), panelImeBottom);
     }
 
     /** Rotasi/perubahan ukuran layar: clamp ulang bubble dan
@@ -327,6 +353,7 @@ public class FloatingService extends Service {
                 store = new Store(this);
                 pal = new Ui.Palette(store.themePreset(), 100);
                 selectedAccountId = store.lastAccountId();
+                running = true;
                 showBubble();
             }
             return START_STICKY;
@@ -339,6 +366,7 @@ public class FloatingService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         try {
             handler.removeCallbacksAndMessages(null);
             if (removeView(panel)) panel = null;
@@ -491,6 +519,8 @@ public class FloatingService extends Service {
             return;
         }
         store = new Store(this); // fresh accounts/status
+        anim = new Anim(store.reduceAnimations(),
+                Anim.durationScale(this));
         pal = new Ui.Palette(store.themePreset(), 100);
 
         // M2: the bubble honours the same PIN lock as the app. While
@@ -561,6 +591,19 @@ public class FloatingService extends Service {
         col.setBackground(Ui.rounded(pal.surface, pal.border, 18, this));
         col.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
         col.setElevation(Ui.dp(this, 10));
+        // Tepi tumpukan kartu lantai offset 6/12dp (statis).
+        for (int edge : new int[]{12, 6}) {
+            View stackEdge = new View(this);
+            stackEdge.setBackground(Ui.rounded(pal.surfaceAlt,
+                    pal.border, 6, this));
+            LinearLayout.LayoutParams elp = Ui.matchWrap();
+            elp.height = Ui.dp(this, 4);
+            elp.leftMargin = Ui.dp(this, edge);
+            elp.rightMargin = Ui.dp(this, edge);
+            elp.bottomMargin = Ui.dp(this, 3);
+            stackEdge.setLayoutParams(elp);
+            col.addView(stackEdge);
+        }
 
         LinearLayout header = Ui.row(this);
         TextView panelTitle = Ui.text(this, "My Muses — Panel ⠿", 16, pal.text, true);
@@ -570,6 +613,14 @@ public class FloatingService extends Service {
         close.setOnClickListener(v -> togglePanel());
         header.addView(close);
         col.addView(header);
+        MaterialButton backHub = smallButton("⌂ Kembali ke HUB");
+        backHub.setMinHeight(Ui.dp(this, 48));
+        backHub.setLayoutParams(Ui.matchWrap());
+        backHub.setOnClickListener(v -> {
+            if (!guardPanelAction()) return;
+            panelAction("home", true);
+        });
+        col.addView(backHub);
         col.addView(panelSummary());
         col.addView(accountBubbles());
         col.addView(approveAllButton());
@@ -577,6 +628,18 @@ public class FloatingService extends Service {
         col.addView(automationQuick());
 
         TextInputEditText prompt = new TextInputEditText(themed());
+        panelPromptInput = prompt;
+        prompt.setText(panelPromptDraft);
+        prompt.setSelection(prompt.getText().length());
+        prompt.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a,
+                                          int b, int c) { }
+            public void onTextChanged(CharSequence s, int a,
+                                      int b, int c) { }
+            public void afterTextChanged(android.text.Editable s) {
+                panelPromptDraft = s.toString();
+            }
+        });
         prompt.setHint("Prompt cepat untuk akun terpilih…");
         prompt.setHintTextColor(pal.muted);
         prompt.setTextColor(pal.text);
@@ -599,6 +662,7 @@ public class FloatingService extends Service {
                         Toast.LENGTH_SHORT).show();
                 return;
             }
+            panelPromptDraft = "";
             openAccount(selectedAccountId, text);
         });
         actions.addView(send, Ui.weight());
@@ -695,6 +759,7 @@ public class FloatingService extends Service {
         watchPanelInsets(scroll);
         try {
             wm.addView(panel, panelParams);
+            if (anim != null) anim.panelIn(panel);
             panel.post(this::relayoutPanel);
             handler.removeCallbacks(pinWatch);
             handler.postDelayed(pinWatch, 5000);

@@ -310,6 +310,86 @@ def scan_update_repo(main_text, readme_text):
     return bad
 
 
+# --- Fase 1 v1.1.0: matriks kunci design hidup ---
+def scan_recursion_ui(files):
+    """Method UI tidak memanggil dirinya sendiri (rekursi
+    applyBarColors v4.0.1 StackOverflow)."""
+    bad = []
+    for path, text in files.items():
+        stripped = strip_code(text)
+        for name, start, end in java_methods(stripped):
+            # Hanya method cat UI sinkron; rekursi async/overload
+            # sah (poll, attach, dirSize) bukan bug ini.
+            if not (name.startswith("apply") and "Color" in name
+                    or name in ("renderInternal", "applyAppearance",
+                                "styleBottomNav", "refreshBottomNav",
+                                "applyBarColors")):
+                continue
+            body = stripped[start:end]
+            # buang deklarasi method itu sendiri
+            brace = body.find("{")
+            inner = body[brace + 1:] if brace >= 0 else body
+            if re.search(r"(?:(?<![\w.])|this\.)" + re.escape(name)
+                         + r"\s*\(", inner):
+                # render() antre reentrant sah: renderQueued guard
+                if name == "render" and "renderQueued" in inner:
+                    continue
+                bad.append("%s: rekursi %s" % (path, name))
+    return bad
+
+
+def scan_animator(files):
+    """Animator hanya Anim.java; INFINITE hanya Anim;
+    setIndeterminate dilarang; Overshoot/Bounce dilarang."""
+    bad = []
+    for path, text in files.items():
+        stripped = strip_code(text)
+        is_anim = path.endswith("/Anim.java")
+        if not is_anim and (".animate()" in stripped
+                            or "ValueAnimator" in stripped
+                            or "ObjectAnimator" in stripped):
+            bad.append(path + ": animator di luar Anim.java")
+        if not is_anim and "INFINITE" in stripped:
+            bad.append(path + ": INFINITE di luar Anim.java")
+        if "setIndeterminate" in stripped:
+            bad.append(path + ": setIndeterminate dilarang")
+        if "Overshoot" in stripped or "Bounce" in stripped:
+            bad.append(path + ": Overshoot/Bounce dilarang")
+        if "RenderEffect" in stripped:
+            bad.append(path + ": RenderEffect/blur dilarang")
+        for tok in ("AlphaAnimation", "startAnimation",
+                    "TransitionManager", "BlurMaskFilter",
+                    "setRepeatCount(-1", "setRepeatCount( -1"):
+            if tok in stripped:
+                bad.append(path + ": animator alternatif " + tok)
+    return bad
+
+
+def scan_metadata(manifest_text):
+    """Tiap meta-data wajib android:value (parse error v4.0.4)."""
+    bad = []
+    for m in re.finditer(r"<meta-data\b[^>]*?(?:/>|>)",
+                         manifest_text, re.S):
+        if "android:value" not in m.group(0) \
+                and "android:resource" not in m.group(0):
+            bad.append("meta-data tanpa android:value: "
+                       + m.group(0)[:80])
+    return bad
+
+
+def scan_radio_all(files):
+    """Radio/checkbox/switch hanya helper ber-ID, semua file."""
+    bad = []
+    for path, text in files.items():
+        for widget in ("MaterialRadioButton", "MaterialCheckBox",
+                       "SwitchMaterial"):
+            n = text.count("new " + widget + "(")
+            if n and not path.endswith("/MainActivity.java"):
+                bad.append("%s: %s di luar helper" % (path, widget))
+            if path.endswith("/MainActivity.java") and n > 1:
+                bad.append("%s: %s %dx, helper saja" % (path, widget, n))
+    return bad
+
 
 def main():
     main_java = read(MAIN)
@@ -319,9 +399,9 @@ def main():
     manifest = read("app/src/main/AndroidManifest.xml")
 
     # --- Audit keamanan v4.3.0 ---
-    check("HIGH intent: token internal diverifikasi",
+    check("HIGH intent: token internal diverifikasi tanpa CrashLog",
           "InternalIntentAuth" in main_java
-          and "intentInjectionBlocked" in main_java)
+          and "intentInjectionBlocked" not in main_java)
     check("HIGH intent: approve_all via intent tetap konfirmasi",
           "confirmApproveAll" in main_java)
     check("MEDIUM proxy fail-closed: tanpa addDirect",
@@ -593,6 +673,85 @@ def main():
               '"https://api.github.com/repos/"'
               ' + "zakaria-11/MyMuses-v1/releases/latest"',
               "zakaria-11/MyMuses-v1") == [])
+
+
+    # --- Fase 1 v1.1.0 ---
+    check("floor 1000 1.0.0 + versi 1001/1.1.0",
+          read("tests/version-floor.txt").strip().endswith("1000 1.0.0")
+          and "CODE = 1001" in read(
+              "app/src/main/java/id/jek/museng/AppVersion.java"))
+    from manifest_policy import check_version_monotonic
+    check("fixture versi 1001/1.0.0 merah (name diam)",
+          check_version_monotonic(1001, "1.0.0", 1000, "1.0.0")
+          != [])
+    check("rekursi method UI nol",
+          scan_recursion_ui(java_files) == [])
+    check("fixture rekursi applyBarColors merah",
+          scan_recursion_ui({MAIN:
+              "class X {\n void applyBarColors() {"
+              " applyBarColors(); }\n}"}) != [])
+    check("multi-upload wiring lengkap",
+          "EXTRA_ALLOW_MULTIPLE" in main_java
+          and "ACTION_OPEN_DOCUMENT" in main_java
+          and "getClipData()" in main_java
+          and main_java.count("fileChooserCallback = null") >= 3)
+    check("draf prompt panel selamat tutup-buka/rotasi",
+          "panelPromptDraft" in floating
+          and "panelPromptInput" in floating
+          and "teamDraft" in main_java)
+    check("PIN/dialog anti-alpha: lock opaque, dialog helper buram",
+          "lock.setBackgroundColor(opaque(pal.bg))" in main_java
+          and "dialogScroll" in main_java
+          and "opaque(pal.surface)" in main_java)
+    check("clampBubble pakai panelImeBottom",
+          "panelNavReserve(), panelImeBottom" in floating)
+    check("radio/checkbox/switch semua file hanya helper",
+          scan_radio_all(java_files) == [])
+    check("fixture radio liar merah",
+          scan_radio_all({"app/src/main/java/id/jek/museng/X.java":
+              "new MaterialRadioButton(c); new MaterialRadioButton(c);"})
+          != [])
+    check("CardLayout 3 overload addView + super -1",
+          main_java.count("public void addView(View child") == 3
+          and "super.addView(inner, -1," in main_java)
+    check("meta-data XML wajib value",
+          scan_metadata(manifest) == [])
+    check("fixture meta-data tanpa value merah",
+          scan_metadata('<meta-data android:name="x" />') != [])
+    watcher_text = read(HELPER)
+    onprog = watcher_text.split("onProgress")[1][:400] \
+        if "onProgress" in watcher_text else ""
+    check("flicker: onProgress tidak emit target",
+          "listener" not in onprog and "emit" not in onprog)
+    check("wiring guard/back/proxy/approval titik pasang",
+          "switchRowConfirmOff" in main_java
+          and "BackPolicy" in main_java
+          and "ensureProxyForBackground(" in main_java
+          and "team.addApproval(" in main_java)
+    check("run-all auto-discover tes JVM",
+          "ls tests/*Test.java" in run_all)
+    check("animator hanya Anim.java + tanpa indeterminate/blur",
+          scan_animator(java_files) == [])
+    check("fixture animator liar merah",
+          scan_animator({MAIN: "v.animate().alpha(0f);"
+              " x.setIndeterminate(true);"})
+          != [])
+    check("showAccountMenu kode mati dibuang",
+          "showAccountMenu" not in main_java)
+    check("Anim pause/cancel wiring",
+          "pauseAll" in read(
+              "app/src/main/java/id/jek/museng/Anim.java"))
+    main_code = strip_code(main_java)
+    floating_code = strip_code(floating)
+    check("wiring panggilan nyata back/guard/anim (bukan komentar)",
+          "BackPolicy.decide(" in main_code
+          and "anim.pauseAll()" in main_code
+          and "anim.pauseAll()" in floating_code
+          and "confirmGuardOffAll(" in main_code)
+    check("dedupe approvals.add hanya TeamData internal",
+          all("approvals.add" not in strip_code(t)
+              for path, t in java_files.items()
+              if not path.endswith("/TeamData.java")))
 
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:

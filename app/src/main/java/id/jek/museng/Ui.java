@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -17,6 +19,8 @@ public final class Ui {
     public static final class Palette {
         public final boolean dark;
         public final int bg, surface, surfaceAlt, text, muted, border, accent, accent2, onAccent, danger, ok, warn;
+        /** Token lampu Menara Lampu (v1.1.0). */
+        public final int lampOnline, lampWork, lampLogin, lampQueue;
 
         public static final String[] PRESET_NAMES = {
                 "Emerald", "Violet", "Sunset", "Ocean", "Paper",
@@ -66,15 +70,15 @@ public final class Ui {
                 case 5: // Monitor Gelap: hitam/navy + teal,
                     // oranye hanya perhatian, merah hanya kritis.
                     dark = true;
-                    bg = withAlpha(0xFF070B12, a);
-                    surface = withAlpha(0xFF0D1522, a);
-                    surfaceAlt = withAlpha(0xFF142033, a);
+                    bg = withAlpha(0xFF0E1420, a);
+                    surface = withAlpha(0xFF182233, a);
+                    surfaceAlt = withAlpha(0xFF22314A, a);
                     text = 0xFFF2F7FA; muted = 0xFFA8B8C4;
                     border = 0xFF22344A;
-                    accent = 0xFF2DD4BF; accent2 = 0xFF38BDF8;
-                    onAccent = 0xFF04211C;
-                    danger = 0xFFF87171; ok = 0xFF34D399;
-                    warn = 0xFFFB923C;
+                    accent = 0xFF8AC6FF; accent2 = 0xFF7AB8FF;
+                    onAccent = 0xFF0E1420;
+                    danger = 0xFFFF9A8A; ok = 0xFF7BD88F;
+                    warn = 0xFFFFD98A;
                     break;
                 case 6: // Monitor Terang: krem + hijau tua.
                     dark = false;
@@ -97,6 +101,19 @@ public final class Ui {
                     danger = 0xFFF87171; ok = 0xFF4ADE80; warn = 0xFFFBBF24;
                     break;
             }
+            // Lampu mengikuti preset; Monitor memakai token persis
+            // di bawah lewat cabang preset 5/6 yang menimpa nilai ini
+            // tidak bisa (final), jadi token dipilih di sini.
+            if (preset == 5) {
+                lampOnline = 0xFF7BD88F; lampWork = 0xFFFFD98A;
+                lampLogin = 0xFFFF9A8A; lampQueue = 0xFF7AB8FF;
+            } else if (preset == 6) {
+                lampOnline = 0xFF166534; lampWork = 0xFF92400E;
+                lampLogin = 0xFFB91C1C; lampQueue = 0xFF1D4ED8;
+            } else {
+                lampOnline = ok; lampWork = warn;
+                lampLogin = danger; lampQueue = accent2;
+            }
         }
 
         private static int withAlpha(int color, int alpha) {
@@ -109,6 +126,27 @@ public final class Ui {
             0xFFEA580C, 0xFF0891B2, 0xFF65A30D, 0xFFB45309,
             0xFF4F46E5, 0xFFBE185D
     };
+
+
+    /** Ripple untuk permukaan custom (v1.1.0): semua kartu/baris
+     *  ketuk memakai ini, bukan background polos tanpa umpan balik. */
+    public static RippleDrawable ripple(int fill, int stroke,
+                                        float radiusDp, Context ctx,
+                                        int rippleColor) {
+        GradientDrawable content = rounded(fill, stroke, radiusDp, ctx);
+        GradientDrawable mask = rounded(0xFFFFFFFF, 0, radiusDp, ctx);
+        return new RippleDrawable(
+                ColorStateList.valueOf(rippleColor), content, mask);
+    }
+
+    /** Titik status lampu kecil. */
+    public static View statusDot(Context ctx, int color, int sizeDp) {
+        View v = new View(ctx);
+        int size = dp(ctx, sizeDp);
+        v.setLayoutParams(new LinearLayout.LayoutParams(size, size));
+        v.setBackground(circle(color));
+        return v;
+    }
 
     private Ui() { }
 
