@@ -4,11 +4,13 @@ package id.jek.museng;
  *  hanya muat pertama; reload halaman yang sudah ada cukup
  *  progress 3dp; retry hanya error/timeout, lebar wrap terbatas. */
 final class WebLoadPolicy {
-    enum Mode { FIRST_LOAD, RELOADING, ERROR, READY }
+    enum Mode { FIRST_LOAD, RELOADING, ERROR, READY, ACCOUNT_SWITCH }
 
     static final long TIMEOUT_MS = 12_000L;
     static final int RETRY_MIN_DP = 160;
     static final int RETRY_MAX_DP = 240;
+    static final int SHEET_MAX_PERCENT = 70;
+    static final int SHEET_MAX_DP = 520;
 
     // Z-order Web (Aras): satu modal pada satu waktu.
     static final int Z_WEB = 0;
@@ -32,8 +34,24 @@ final class WebLoadPolicy {
         return hasCommittedUrl ? Mode.RELOADING : Mode.FIRST_LOAD;
     }
 
+    static Mode decide(boolean hasCommittedUrl, int progress,
+                       boolean error, long loadingForMs,
+                       boolean accountSwitch) {
+        if (accountSwitch && !error && progress < 100) {
+            return Mode.ACCOUNT_SWITCH;
+        }
+        return decide(hasCommittedUrl, progress, error, loadingForMs);
+    }
+
     static boolean skeletonVisible(Mode mode) {
-        return mode == Mode.FIRST_LOAD || mode == Mode.ERROR;
+        return mode == Mode.FIRST_LOAD || mode == Mode.ERROR
+                || mode == Mode.ACCOUNT_SWITCH;
+    }
+
+    static int sheetHeightDp(int screenDp) {
+        if (screenDp <= 0) return SHEET_MAX_DP;
+        return Math.min(SHEET_MAX_DP,
+                screenDp * SHEET_MAX_PERCENT / 100);
     }
 
     static boolean retryVisible(Mode mode) {

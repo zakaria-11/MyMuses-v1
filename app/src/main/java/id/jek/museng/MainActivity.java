@@ -202,6 +202,9 @@ public class MainActivity extends AppCompatActivity {
     private View webSkeleton;
     private TextView webSkeletonState;
     private String webLoadState = "";
+    private String webSwitchAccountId;
+    private int webSwitchId;
+    private long webBubbleLastTouchMs;
     private final java.util.Set<String> expandedTeamCards =
             new java.util.HashSet<>();
     // Draf composer Tim selamat dari render ulang (v4.3.3).
@@ -437,9 +440,10 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout root = Ui.column(this);
         rootLinear = root;
-        root.setBackgroundColor(pal.bg);
+        root.setBackgroundColor(opaque(pal.bg));
         root.setClickable(true);
         content = new FrameLayout(this);
+        content.setBackgroundColor(opaque(pal.bg));
         content.setClickable(true);
         attach(root, content, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -854,7 +858,8 @@ public class MainActivity extends AppCompatActivity {
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        if (rootLinear != null) rootLinear.setBackgroundColor(pal.bg);
+        if (rootLinear != null) rootLinear.setBackgroundColor(opaque(pal.bg));
+        if (content != null) content.setBackgroundColor(opaque(pal.bg));
         if (bottomNav != null) styleBottomNav(bottomNav);
         applyBarColors();
         if (bottomNav != null) styleBottomNav(bottomNav);
@@ -1993,7 +1998,7 @@ public class MainActivity extends AppCompatActivity {
             boolean hub) {
         scroll.setHorizontalScrollBarEnabled(false);
         scroll.setHorizontalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(Ui.dp(this, 24));
+        scroll.setFadingEdgeLength(Ui.dp(this, ChipLayoutPolicy.PEEK_DP));
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             if (hub) hubChipScrollX = x; else accountChipScrollX = x;
         });
@@ -2213,26 +2218,37 @@ public class MainActivity extends AppCompatActivity {
         // Chip filter dashboard.
         String[] filters = {"Semua", "Siap", "Perhatian", "Otomasi",
                 "Proxy", "Ter-pin"};
-        LinearLayout chipRow = Ui.row(this);
+        LinearLayout chipRow = Ui.column(this);
+        LinearLayout chipLine = Ui.row(this);
+        chipRow.addView(chipLine);
+        int chipIndex = 0;
         for (String f : filters) {
+            if (chipIndex == 3) {
+                chipLine = Ui.row(this);
+                chipRow.addView(chipLine);
+            }
+            chipIndex++;
             boolean selected = f.equals(accountFilter);
-            TextView chip = Ui.text(this, f, 13,
+            TextView chip = Ui.text(this, ChipLayoutPolicy.label(f),
+                    ChipLayoutPolicy.FONT_SP,
                     selected ? pal.onAccent : pal.text, selected);
             chip.setBackground(Ui.rounded(
                     selected ? pal.accent : pal.surfaceAlt,
                     pal.border, 20, this));
-            chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 8),
-                    Ui.dp(this, 14), Ui.dp(this, 8));
+            chip.setPadding(Ui.dp(this, ChipLayoutPolicy.PADDING_X_DP),
+                    Ui.dp(this, 8),
+                    Ui.dp(this, ChipLayoutPolicy.PADDING_X_DP),
+                    Ui.dp(this, 8));
             chip.setMinimumHeight(Ui.dp(this, 48));
             chip.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams lp = Ui.wrapWrap();
-            lp.rightMargin = Ui.dp(this, 8);
+            lp.rightMargin = Ui.dp(this, ChipLayoutPolicy.GAP_DP);
             chip.setLayoutParams(lp);
             chip.setOnClickListener(v -> {
                 accountFilter = f;
                 render();
             });
-            chipRow.addView(chip);
+            chipLine.addView(chip);
         }
         android.widget.HorizontalScrollView chipScroll =
                 new android.widget.HorizontalScrollView(this);
@@ -5127,7 +5143,8 @@ public class MainActivity extends AppCompatActivity {
         for (int i = 0; i < filterLabels.length; i++) {
             final HubPolicy.Filter f = filterValues[i];
             boolean selected = hubFilter == f && !hubAttentionOnly;
-            TextView chip = Ui.text(this, filterLabels[i], 13,
+            TextView chip = Ui.text(this, filterLabels[i],
+                    ChipLayoutPolicy.FONT_SP,
                     selected ? pal.onAccent : pal.text, selected);
             chip.setBackground(Ui.rounded(
                     selected ? pal.accent : pal.surfaceAlt,
@@ -7765,6 +7782,12 @@ public class MainActivity extends AppCompatActivity {
     private void finishOpenAccountNow(String accountId) {
         Store.Account a = store.byId(accountId);
         if (a == null) return;
+        if (!accountId.equals(activeAccountId)) {
+            webSwitchAccountId = accountId;
+            webSwitchId++;
+            webLoadStartedAt = System.currentTimeMillis();
+            webLoadError = false;
+        }
         activeAccountId = accountId;
         a.lastActiveAt = System.currentTimeMillis();
         store.recordOpen(accountId);
@@ -8483,7 +8506,8 @@ public class MainActivity extends AppCompatActivity {
             if (anim != null) anim.fadeTo(browserDockHandle,
                     WebBubblePolicy.alpha(false, false, true,
                             badge, imeBottomPx > 0));
-        }, WebBubblePolicy.IDLE_FADE_MS);
+        }, Math.max(0, WebBubblePolicy.IDLE_FADE_MS
+                - (System.currentTimeMillis() - webBubbleLastTouchMs)));
     }
 
     private void hideDock(boolean animate) {
@@ -8507,7 +8531,14 @@ public class MainActivity extends AppCompatActivity {
         }
         if (browserDockHandle != null) {
             browserDockHandle.setVisibility(View.VISIBLE);
-            if (anim != null) anim.fadeTo(browserDockHandle, 1f);
+            boolean badge = WebBubblePolicy.badgeVisible(
+                    pendingApprovalByAccount.getOrDefault(
+                            activeAccountId, false),
+                    activeAccountId != null);
+            if (anim != null) anim.fadeTo(browserDockHandle,
+                    WebBubblePolicy.renderAlpha(webBubbleLastTouchMs,
+                            System.currentTimeMillis(), false, badge,
+                            imeBottomPx > 0));
             scheduleBubbleIdleFade();
         }
     }
@@ -8534,6 +8565,7 @@ public class MainActivity extends AppCompatActivity {
         webLoadState = state == null ? "" : state;
         if (webSkeleton == null || webSkeletonState == null) return;
         if (webLoadState.isEmpty()) {
+            webSwitchAccountId = null;
             webLoadError = false;
             webLoadStartedAt = 0;
             webSkeleton.setVisibility(View.GONE);
@@ -8546,8 +8578,10 @@ public class MainActivity extends AppCompatActivity {
                 || webLoadState.startsWith("Gagal");
         long elapsed = webLoadStartedAt > 0
                 ? System.currentTimeMillis() - webLoadStartedAt : 0;
+        boolean switching = activeAccountId != null
+                && activeAccountId.equals(webSwitchAccountId);
         WebLoadPolicy.Mode mode = WebLoadPolicy.decide(
-                committed, error ? 0 : 50, error, elapsed);
+                committed, error ? 0 : 50, error, elapsed, switching);
         // Keadaan khusus (proxy/login/tab) tetap skeleton jujur.
         boolean special = webLoadState.startsWith("Menunggu")
                 || webLoadState.startsWith("Perlu login")
@@ -8626,7 +8660,7 @@ public class MainActivity extends AppCompatActivity {
         skeleton.setFocusable(false);
         skeleton.setGravity(Gravity.CENTER);
         skeleton.setBackgroundColor(opaque(pal.bg));
-        skeleton.addView(ringAvatar(a, 50));
+        skeleton.addView(ringAvatar(a, 72));
         TextView skName = Ui.text(this, a.name, 18, pal.text, true);
         skName.setGravity(Gravity.CENTER);
         skName.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
@@ -8635,8 +8669,10 @@ public class MainActivity extends AppCompatActivity {
                 || "needs_auth".equals(a.botState);
         boolean waitingProxy = pendingProxyRule != null
                 || pendingProxyLoadIds.contains(a.id);
+        boolean switching = a.id.equals(webSwitchAccountId);
         String initialState = needsLogin ? "Perlu login"
                 : waitingProxy ? "Menunggu proxy…"
+                : switching ? "Memuat " + a.name + "…"
                 : wv.getUrl() == null ? "Memuat…" : "";
         webSkeletonState = Ui.text(this, initialState, 14,
                 pal.muted, false);
@@ -8666,6 +8702,18 @@ public class MainActivity extends AppCompatActivity {
         attach(webWrap, skeleton, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        if (switching) {
+            final int switchId = webSwitchId;
+            handler.postDelayed(() -> {
+                if (switchId == webSwitchId
+                        && a.id.equals(webSwitchAccountId)
+                        && a.id.equals(activeAccountId)
+                        && screen == Screen.BROWSER) {
+                    webLoadError = true;
+                    updateWebSkeleton("Gagal memuat. Periksa koneksi, lalu Coba lagi.");
+                }
+            }, WebLoadPolicy.TIMEOUT_MS);
+        }
         // Progress reload 3dp overlay atas, bukan chrome permanen.
         progressBar = new LinearProgressIndicator(this);
         progressBar.setMax(100);
@@ -8888,22 +8936,37 @@ public class MainActivity extends AppCompatActivity {
         }
         avatarScroll.addView(avatarRow);
         menu.addView(avatarScroll);
-        menu.addView(switchRow("Getaran dek", "Tick saat dek disentuh", store.deckHaptics(),
+        LinearLayout switchBox = Ui.column(this);
+        switchBox.setVisibility(View.GONE);
+        switchBox.addView(switchRow("Getaran dek", "Tick saat dek disentuh", store.deckHaptics(),
                 v -> store.setDeckHaptics(v)));
-        menu.addView(switchRow("Kaca hemat (tanpa blur berat)", "Dek translusen ringan",
+        switchBox.addView(switchRow("Kaca hemat (tanpa blur berat)", "Dek translusen ringan",
                 store.glassHemat(), v -> {
                     store.setGlassHemat(v); styleBottomNav(bottomNav);
                 }));
-        menu.addView(switchRow("Tahan layar menyala", "Selama app terbuka",
+        switchBox.addView(switchRow("Tahan layar menyala", "Selama app terbuka",
                 store.keepScreenOn(), v -> {
                     store.setKeepScreenOn(v); applyKeepScreenOn();
                 }));
-        menu.addView(switchRow("Kurangi animasi", "Gerak snap, tick tetap",
+        switchBox.addView(switchRow("Kurangi animasi", "Gerak snap, tick tetap",
                 store.reduceAnimations(), v -> {
                     store.setReduceAnimations(v);
                     if (anim != null) anim.setEnabled(v,
                             Anim.durationScale(this));
                 }));
+        TextView switchSummary = Ui.text(this,
+                "Preferensi cepat  ›", 14, pal.text, true);
+        switchSummary.setMinimumHeight(Ui.dp(this, 48));
+        switchSummary.setGravity(Gravity.CENTER_VERTICAL);
+        switchSummary.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        switchSummary.setOnClickListener(v -> {
+            boolean open = switchBox.getVisibility() != View.VISIBLE;
+            switchBox.setVisibility(open ? View.VISIBLE : View.GONE);
+            switchSummary.setText(open
+                    ? "Preferensi cepat  ⌄" : "Preferensi cepat  ›");
+        });
+        menu.addView(switchSummary);
+        menu.addView(switchBox);
         menu.addView(Ui.text(this, "Versi " + AppVersion.NAME
                 + " · mode Web full-bleed", 12, pal.muted, false));
         String[] actions = {
@@ -8915,27 +8978,37 @@ public class MainActivity extends AppCompatActivity {
                 "Unduhan", "Bersihkan cache akun ini",
                 "Kelola akun", "Reset posisi gelembung",
                 "Setelan app", "Logout akun ini"};
-        for (String label : actions) {
-            boolean enabled = true;
-            if ("Mundur".equals(label)) enabled = wv.canGoBack();
-            if ("Maju".equals(label)) enabled = wv.canGoForward();
-            View row = menuRow(label,
-                    enabled ? "" : "Tidak tersedia", v -> {
-                        hideDock(true);
-                        browserMenuAction(label, a);
-                    });
-            row.setEnabled(enabled);
-            row.setAlpha(enabled ? 1f : 0.45f);
-            menu.addView(row);
+        LinearLayout actionGrid = Ui.column(this);
+        for (int i = 0; i < actions.length; i += 2) {
+            LinearLayout gridRow = Ui.row(this);
+            for (int j = i; j < Math.min(i + 2, actions.length); j++) {
+                final String label = actions[j];
+                boolean enabled = true;
+                if ("Mundur".equals(label)) enabled = wv.canGoBack();
+                if ("Maju".equals(label)) enabled = wv.canGoForward();
+                View row = menuRow(label,
+                        enabled ? "" : "Tidak tersedia", v -> {
+                            hideDock(true);
+                            browserMenuAction(label, a);
+                        });
+                row.setEnabled(enabled);
+                row.setAlpha(enabled ? 1f : 0.45f);
+                row.setMinimumHeight(Ui.dp(this, 48));
+                gridRow.addView(row, Ui.weight());
+            }
+            actionGrid.addView(gridRow);
         }
+        menu.addView(actionGrid);
         menuScroll.addView(menu);
         menuScroll.setVisibility(View.GONE);
         browserDock = menuScroll;
         int menuW = Math.min(Ui.dp(this, 320),
                 getResources().getDisplayMetrics().widthPixels
                         - Ui.dp(this, 24));
+        int screenDp = Math.round(getResources().getDisplayMetrics()
+                .heightPixels / getResources().getDisplayMetrics().density);
         FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(
-                menuW, ViewGroup.LayoutParams.WRAP_CONTENT);
+                menuW, Ui.dp(this, WebLoadPolicy.sheetHeightDp(screenDp)));
         menuLp.gravity = Gravity.TOP | Gravity.END;
         menuLp.topMargin = Ui.dp(this, 12);
         menuLp.rightMargin = Ui.dp(this, 8);
@@ -8947,8 +9020,10 @@ public class MainActivity extends AppCompatActivity {
         bubble.setBackground(Ui.rounded(opaque(pal.surface),
                 a.color, 26, this));
         bubble.setElevation(Ui.dp(this, WebLoadPolicy.Z_BUBBLE));
-        boolean badge = pendingApprovalByAccount
-                .getOrDefault(a.id, false);
+        boolean badge = WebBubblePolicy.badgeVisible(
+                pendingApprovalByAccount.getOrDefault(a.id, false),
+                a.id.equals(activeAccountId));
+        if (!badge) pendingApprovalByAccount.remove(a.id);
         bubble.setContentDescription("Menu Web, akun aktif " + a.name
                 + (badge ? ", izin menunggu" : ""));
         View bubbleAvatar = ringAvatar(a, 40);
@@ -8987,6 +9062,8 @@ public class MainActivity extends AppCompatActivity {
                         WebBubblePolicy.EDGE_MARGIN_DP);
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
+                        webBubbleLastTouchMs =
+                                System.currentTimeMillis();
                         webBubbleGeneration++;
                         if (anim != null) anim.fadeTo(v, 1f);
                         downRawX = e.getRawX();
@@ -9017,6 +9094,8 @@ public class MainActivity extends AppCompatActivity {
                     }
                     case android.view.MotionEvent.ACTION_UP:
                     case android.view.MotionEvent.ACTION_CANCEL:
+                        webBubbleLastTouchMs =
+                                System.currentTimeMillis();
                         if (moved && webWrap.getWidth() > 0) {
                             int snapped = WebBubblePolicy.snapX(
                                     Math.round(v.getX()),
@@ -9054,6 +9133,9 @@ public class MainActivity extends AppCompatActivity {
             bubble.setY(WebBubblePolicy.clampY(y,
                     webWrap.getHeight(), bubbleSize, margin,
                     Ui.dp(this, WebBubblePolicy.COMPOSER_RESERVE_DP)));
+            bubble.setAlpha(WebBubblePolicy.renderAlpha(
+                    webBubbleLastTouchMs, System.currentTimeMillis(),
+                    dockOpen, badge, imeBottomPx > 0));
             scheduleBubbleIdleFade();
         });
         col.addView(webWrap, new FrameLayout.LayoutParams(
@@ -9504,6 +9586,16 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            super.onPageCommitVisible(view, url);
+            if (!inOverlay && accountId.equals(activeAccountId)
+                    && accountId.equals(webSwitchAccountId)
+                    && screen == Screen.BROWSER) {
+                updateWebSkeleton("");
+            }
+        }
+
+        @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
             if (url == null) return;
@@ -9667,7 +9759,8 @@ public class MainActivity extends AppCompatActivity {
                                 - webLoadStartedAt : 0;
                 WebLoadPolicy.Mode mode = WebLoadPolicy.decide(
                         view.getUrl() != null, newProgress,
-                        webLoadError, elapsed);
+                        webLoadError, elapsed,
+                        accountId.equals(webSwitchAccountId));
                 progressBar.setVisibility(
                         WebLoadPolicy.progressVisible(mode, newProgress)
                                 ? View.VISIBLE : View.GONE);
@@ -9676,6 +9769,10 @@ public class MainActivity extends AppCompatActivity {
                     updateWebSkeleton(mode
                             == WebLoadPolicy.Mode.ERROR
                             ? "Gagal memuat. Periksa koneksi, lalu Coba lagi."
+                            : accountId.equals(webSwitchAccountId)
+                            && store.byId(accountId) != null
+                            ? "Memuat " + store.byId(accountId).name
+                            + "… " + newProgress + "%"
                             : "Memuat " + newProgress + "%");
                 } else {
                     updateWebSkeleton("");

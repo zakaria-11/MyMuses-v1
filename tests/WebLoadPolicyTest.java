@@ -47,7 +47,19 @@ public class WebLoadPolicyTest {
                                 < WebLoadPolicy.Z_SHEET
                         && WebLoadPolicy.Z_SHEET
                                 < WebLoadPolicy.Z_DIALOG);
-        System.out.println("WebLoadPolicyTest " + passed + "/"
+        check("ganti akun skeleton paksa walau committed",
+                WebLoadPolicy.decide(true, 40, false, 100, true)
+                        == WebLoadPolicy.Mode.ACCOUNT_SWITCH
+                        && WebLoadPolicy.skeletonVisible(
+                                WebLoadPolicy.Mode.ACCOUNT_SWITCH));
+        check("reload sama tanpa skeleton",
+                !WebLoadPolicy.skeletonVisible(WebLoadPolicy.decide(
+                        true, 40, false, 100, false)));
+        check("sheet cap 70/520",
+                WebLoadPolicy.sheetHeightDp(800) == 520
+                && WebLoadPolicy.sheetHeightDp(600) == 420
+                && WebLoadPolicy.SHEET_MAX_PERCENT == 70);
+        System.out.println("WebLoadPolicyTest "+ + passed + "/"
                 + passed + " passed");
     }
 }

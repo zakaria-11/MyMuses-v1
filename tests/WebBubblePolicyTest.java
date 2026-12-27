@@ -26,6 +26,16 @@ public class WebBubblePolicyTest {
         check("peek separuh", WebBubblePolicy.peekTranslationX(
                 true,52)==-26
                 && WebBubblePolicy.peekTranslationX(false,52)==26);
+        check("idle 2dtk render langsung pudar",
+                WebBubblePolicy.IDLE_FADE_MS == 2000
+                && WebBubblePolicy.renderAlpha(1000, 3000,
+                        false,false,false) == 0.25f
+                && WebBubblePolicy.renderAlpha(1000, 2999,
+                        false,false,false) == 1f);
+        check("badge hanya aktif nyata",
+                WebBubblePolicy.badgeVisible(true,true)
+                && !WebBubblePolicy.badgeVisible(true,false)
+                && !WebBubblePolicy.badgeVisible(false,true));
         System.out.println("WEB_BUBBLE_TESTS_OK "+passed+"/"+passed);
     }
 }

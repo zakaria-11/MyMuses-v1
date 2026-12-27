@@ -82,12 +82,22 @@ final class Anim {
             return false;
         }
         guardDetach(v);
-        v.setAlpha(0f);
+        final int gen = generation;
+        v.animate().cancel();
+        // Anti-dobel v1.1.5: jangan alpha 0 di atas root/wallpaper;
+        // translasi 12dp + alpha min .92 saja.
+        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
         v.setTranslationX(Ui.dp(v.getContext(),
-                16 * (direction == 0 ? 1 : direction)));
+                MotionPolicy.ENTER_TRANSLATION_DP
+                        * (direction == 0 ? 1 : direction)));
         v.animate().alpha(1f).translationX(0f)
                 .setDuration(MotionPolicy.BASE_MS)
-                .setInterpolator(EASE).start();
+                .setInterpolator(EASE)
+                .withEndAction(() -> {
+                    if (gen == generation) {
+                        v.setAlpha(1f); v.setTranslationX(0f);
+                    }
+                }).start();
         return true;
     }
 

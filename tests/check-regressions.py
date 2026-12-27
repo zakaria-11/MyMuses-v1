@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1004 1.1.3 + versi 1005/1.1.4",
-          read("tests/version-floor.txt").strip().endswith("1004 1.1.3")
-          and "CODE = 1005" in read(
+    check("floor 1005 1.1.4 + versi 1006/1.1.5",
+          read("tests/version-floor.txt").strip().endswith("1005 1.1.4")
+          and "CODE = 1006" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -923,6 +923,30 @@ def main():
     check("full-bleed fixture fungsi hilang ditolak",
           scan_fullbleed(main_java.replace(
               '"Unduhan"', '"Lainnya"')) != [])
+    # --- v1.1.5 transisi/skeleton/sheet/gelembung/chip ---
+    anim_text = read("app/src/main/java/id/jek/museng/Anim.java")
+    def scan_v115(src, anim):
+        bad=[]
+        seg=anim.split("boolean enterScreen",1)[-1].split("int generation",1)[0] if "boolean enterScreen" in anim else ""
+        if "setAlpha(0f)" in seg: bad.append("enter alpha0")
+        for t in ("ENTER_ALPHA_MIN","ENTER_TRANSLATION_DP","gen == generation"):
+            if t not in anim: bad.append(t)
+        for t in ("root.setBackgroundColor(opaque(pal.bg))",
+                  "content.setBackgroundColor(opaque(pal.bg))",
+                  "webSwitchAccountId","onPageCommitVisible",
+                  "WebLoadPolicy.sheetHeightDp","Preferensi cepat",
+                  "actionGrid","webBubbleLastTouchMs",
+                  "WebBubblePolicy.renderAlpha",
+                  "ChipLayoutPolicy.label(f)"):
+            if t not in src: bad.append(t)
+        if "menuW, ViewGroup.LayoutParams.WRAP_CONTENT" in src:
+            bad.append("sheet WRAP mentah")
+        return bad
+    check("v115 lima kelas terkunci", scan_v115(main_java, anim_text)==[])
+    check("v115 fixture enter alpha0 ditolak",
+          scan_v115(main_java, anim_text.replace("ENTER_ALPHA_MIN","0f"))!=[])
+    check("v115 fixture sheet WRAP ditolak",
+          scan_v115(main_java.replace("WebLoadPolicy.sheetHeightDp(screenDp)","0")+" menuW, ViewGroup.LayoutParams.WRAP_CONTENT", anim_text)!=[])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)
