@@ -391,6 +391,27 @@ def scan_radio_all(files):
     return bad
 
 
+def scan_web_scroll(main_text, watcher_text, bridge_text):
+    """Scroll Web v1.1.1: insets CONSUMED, overlay visual tidak
+    mengonsumsi, disallow intercept, CSS pan-y/85dvh."""
+    bad = []
+    if watcher_text.count("WindowInsetsCompat.CONSUMED") < 2:
+        bad.append("watcher: insets tidak CONSUMED")
+    if "WebScrollPolicy.overlayConsumesTouch(false)" not in main_text:
+        bad.append("skeleton overlay masih mengonsumsi sentuhan")
+    if "requestDisallowInterceptTouchEvent" not in main_text:
+        bad.append("WebView tanpa disallow intercept parent")
+    if "onInterceptTouchEvent" not in main_text:
+        bad.append("webHost parkir tanpa intercept sentuhan bocor")
+    if "touch-action:pan-y" not in bridge_text:
+        bad.append("bridge tanpa touch-action pan-y")
+    if "max-height:85dvh" not in bridge_text:
+        bad.append("bridge tanpa sheet maks 85dvh")
+    if "setLongClickable(true)" not in main_text:
+        bad.append("WebView long-press seleksi tidak eksplisit")
+    return bad
+
+
 def main():
     main_java = read(MAIN)
     bridge = read(BRIDGE)
@@ -677,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1000 1.0.0 + versi 1001/1.1.0",
-          read("tests/version-floor.txt").strip().endswith("1000 1.0.0")
-          and "CODE = 1001" in read(
+    check("floor 1001 1.1.0 + versi 1002/1.1.1",
+          read("tests/version-floor.txt").strip().endswith("1001 1.1.0")
+          and "CODE = 1002" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -791,6 +812,26 @@ def main():
           and "if (!panelAutomationExpanded) return col;"
               in floating_text
           and '"Buka"' not in floating_text)
+    # --- Scroll Web v1.1.1 ---
+    check("scroll Web: CONSUMED+overlay pasif+disallow+CSS",
+          scan_web_scroll(main_java, watcher_text, bridge) == [])
+    check("scroll: fixture overlay mengonsumsi ditolak",
+          scan_web_scroll(
+              main_java.replace(
+                  "WebScrollPolicy.overlayConsumesTouch(false)",
+                  "true"),
+              watcher_text, bridge) != [])
+    check("scroll: fixture insets tidak CONSUMED ditolak",
+          scan_web_scroll(
+              main_java,
+              watcher_text.replace(
+                  "WindowInsetsCompat.CONSUMED", "insets"),
+              bridge) != [])
+    check("scroll: fixture CSS pan-y hilang ditolak",
+          scan_web_scroll(
+              main_java, watcher_text,
+              bridge.replace("touch-action:pan-y", "touch-action:auto"))
+          != [])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

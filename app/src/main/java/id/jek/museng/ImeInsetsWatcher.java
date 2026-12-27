@@ -206,14 +206,17 @@ public final class ImeInsetsWatcher {
                         cancelSettle();
                         animationGenerations.clear();
                         setTarget(0);
-                        return insets;
+                        // Root sudah mem-padding: insets dikonsumsi
+                        // agar WebView/halaman tidak menghitung
+                        // nav+IME dobel (scroll nyangkut v1.1.1).
+                        return WindowInsetsCompat.CONSUMED;
                     }
                     int target = ImePolicy.applyTarget(true,
                             lastVisiblePx, cachedPx(), targetPx);
                     targetPx = target;
                     emitIfChanged();
                     if (!animating()) scheduleSettle();
-                    return insets;
+                    return WindowInsetsCompat.CONSUMED;
                 });
         ViewCompat.requestApplyInsets(view);
     }

@@ -9,6 +9,29 @@
   if (window.__musengBridgeInstalled) return;
   window.__musengBridgeInstalled = true;
 
+  // Scroll Web tidak nyangkut (v1.1.1): gestur vertikal milik
+  // halaman, sheet/dialog maks 85dvh agar tidak mengunci
+  // viewport. Hanya muse.ai (bridge tidak diinjeksi di
+  // origin lain), idempoten, tanpa menyentuh overflow modal.
+  function installScrollFix() {
+    try {
+      if (!document.documentElement) return false;
+      if (document.getElementById('museng-scroll-fix')) return true;
+      var style = document.createElement('style');
+      style.id = 'museng-scroll-fix';
+      style.textContent =
+        'html,body{touch-action:pan-y pinch-zoom;}' +
+        '[role="dialog"],[aria-modal="true"]' +
+        '{max-height:85dvh;}';
+      (document.head || document.documentElement).appendChild(style);
+      return true;
+    } catch (e) { return false; }
+  }
+  if (!installScrollFix()
+      && document.addEventListener) {
+    document.addEventListener('DOMContentLoaded', installScrollFix);
+  }
+
   var lastActionAt = 0;
   var lastStateHash = '';
   var blockedHashes = {};

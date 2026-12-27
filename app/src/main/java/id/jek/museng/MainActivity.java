@@ -399,8 +399,24 @@ public class MainActivity extends AppCompatActivity {
         // Warm account tabs park here, attached and full-size behind the UI,
         // so their pages keep running (document stays visible to JS) instead
         // of freezing when detached. Alpha 0 + opaque UI above hides them.
-        webHost = new FrameLayout(this);
+        // Host tab parkir full-screen di belakang UI: intercept
+        // semua sentuhan supaya tab parkir tidak pernah menerima
+        // swipe/long-press yang bocor lewat celah UI (v1.1.1).
+        webHost = new FrameLayout(this) {
+            @Override
+            public boolean onInterceptTouchEvent(
+                    android.view.MotionEvent event) {
+                return true;
+            }
+            @Override
+            public boolean onTouchEvent(
+                    android.view.MotionEvent event) {
+                return true;
+            }
+        };
         webHost.setAlpha(0f);
+        webHost.setClickable(true);
+        webHost.setFocusable(false);
         attach(rootFrame, webHost, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout root = Ui.column(this);
@@ -8499,6 +8515,8 @@ public class MainActivity extends AppCompatActivity {
                 PanelLayoutPolicy.contentHeight(screenH, 0,
                         imeBottomPx, 0, false, floorPx)));
         FrameLayout webWrap = new FrameLayout(this);
+        webWrap.setClickable(false);
+        webWrap.setFocusable(false);
         webWrap.setBackgroundColor(opaque(pal.bg));
         webWrap.setMinimumHeight(
                 Ui.dp(this, PanelLayoutPolicy.MIN_WEB_HEIGHT_DP));
@@ -8509,6 +8527,12 @@ public class MainActivity extends AppCompatActivity {
         // Sembunyi saat halaman selesai/commit; alpha WebView
         // tidak pernah dianimasikan.
         LinearLayout skeleton = Ui.column(this);
+        // Overlay visual MATCH_PARENT tidak mengonsumsi sentuhan
+        // di luar tombol Coba lagi: swipe/long-press diteruskan
+        // ke WebView di bawahnya (WebScrollPolicy, v1.1.1).
+        skeleton.setClickable(
+                WebScrollPolicy.overlayConsumesTouch(false));
+        skeleton.setFocusable(false);
         skeleton.setGravity(Gravity.CENTER);
         skeleton.setBackgroundColor(opaque(pal.bg));
         skeleton.addView(ringAvatar(a, 50));
@@ -8849,7 +8873,32 @@ public class MainActivity extends AppCompatActivity {
         return wv;
     }
 
+    /** Scroll Web tidak nyangkut (v1.1.1): gestur DOWN/MOVE
+     *  milik halaman (parent dilarang intercept nested/pull),
+     *  listener tidak mengonsumsi event sehingga scroll dan
+     *  long-press seleksi WebView utuh. */
+    private void configureWebScrollTouch(WebView wv) {
+        wv.setClickable(true);
+        wv.setFocusable(true);
+        wv.setLongClickable(true);
+        wv.setNestedScrollingEnabled(true);
+        wv.setScrollbarFadingEnabled(false);
+        wv.setOnTouchListener((v, event) -> {
+            int action = event.getActionMasked();
+            boolean downOrMove =
+                    action == android.view.MotionEvent.ACTION_DOWN
+                    || action == android.view.MotionEvent.ACTION_MOVE;
+            if (v.getParent() != null) {
+                v.getParent().requestDisallowInterceptTouchEvent(
+                        WebScrollPolicy.disallowParentIntercept(
+                                downOrMove));
+            }
+            return false;
+        });
+    }
+
     private void configureWebView(WebView wv, Store.Account a) {
+        configureWebScrollTouch(wv);
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -9498,6 +9547,7 @@ public class MainActivity extends AppCompatActivity {
             cm.setAcceptCookie(true);
             cm.setAcceptThirdPartyCookies(popup, false);
         } catch (Throwable ignored) { }
+        configureWebScrollTouch(popup);
         popup.setWebViewClient(new AccountWebViewClient(a.id, true));
         popup.setWebChromeClient(new AccountChromeClient(a.id));
         popup.setDownloadListener(new AccountDownloadListener(a.id, popup, true));

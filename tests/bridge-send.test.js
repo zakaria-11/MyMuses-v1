@@ -40,10 +40,17 @@ function fakeEl(opts) {
   return el;
 }
 
+const appendedStyles = [];
 const documentStub = {
   hidden: true, // keep the bridge scan loop inert
   readyState: 'complete',
   body: { innerText: 'halaman chat muse yang sudah login dan cukup panjang' },
+  documentElement: { appendChild(el) { appendedStyles.push(el); } },
+  head: { appendChild(el) { appendedStyles.push(el); } },
+  getElementById(id) {
+    return appendedStyles.find((el) => el.id === id) || null;
+  },
+  createElement(tag) { return { tagName: tag.toUpperCase() }; },
   querySelector(sel) { return sel.includes('main') ? {} : null; },
   querySelectorAll(sel) {
     if (sel.includes('textarea')) return composer ? [composer] : [];
@@ -99,6 +106,13 @@ const bridgeSrc = fs.readFileSync(
   path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'bridge.js'),
   'utf8');
 vm.runInContext(bridgeSrc, sandbox);
+
+// Scroll fix CSS terpasang sekali: pan-y + sheet maks 85dvh.
+assert.strictEqual(appendedStyles.length, 1);
+assert.strictEqual(appendedStyles[0].id, 'museng-scroll-fix');
+assert(appendedStyles[0].textContent.includes('touch-action:pan-y'));
+assert(appendedStyles[0].textContent.includes('max-height:85dvh'));
+console.log('scroll fix CSS: OK');
 
 const T = sandbox.__musengTest;
 assert(T && T.classifySendLabel, 'classifySendLabel exposed for tests');

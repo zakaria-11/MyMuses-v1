@@ -1,4 +1,4 @@
-# My Muses v1.1.0
+# My Muses v1.1.1
 
 Manajer multi-akun Muse untuk Android. Tiap akun punya tab WebView dengan
 sesi login terisolasi, jadi pindah akun tidak perlu login ulang.
@@ -127,6 +127,17 @@ Karena package berbeda, akun perlu login sekali lagi di app ini.
   membuang tab idle; akun aktif/bekerja tidak pernah dibuang —
   akun baru antre dengan pesan jelas bila semua slot dipakai
   akun yang bekerja.
+
+## Yang diperbaiki di v1.1.1
+
+- **Scroll Web tidak nyangkut.** Insets dikonsumsi root setelah
+  padding (halaman tidak menghitung bottom nav + IME dobel),
+  WebView berakhir tepat di atas bottom nav dan keyboard
+  menyembunyikan nav, skeleton loading tidak mengonsumsi
+  swipe/long-press di luar tombol Coba lagi, host tab parkir
+  tidak menerima sentuhan bocor, parent dilarang intercept
+  gestur halaman, dan bridge memasang `touch-action:pan-y`
+  + sheet/dialog maks `85dvh` di muse.ai.
 
 ## Yang diperbaiki dari v1.1.0
 
