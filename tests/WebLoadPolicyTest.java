@@ -56,9 +56,9 @@ public class WebLoadPolicyTest {
                 !WebLoadPolicy.skeletonVisible(WebLoadPolicy.decide(
                         true, 40, false, 100, false)));
         check("sheet cap 70/520",
-                WebLoadPolicy.sheetHeightDp(800) == 520
-                && WebLoadPolicy.sheetHeightDp(600) == 420
-                && WebLoadPolicy.SHEET_MAX_PERCENT == 70);
+                WebLoadPolicy.sheetHeightDp(800) == 360
+                && WebLoadPolicy.sheetHeightDp(600) == 270
+                && WebLoadPolicy.SHEET_MAX_PERCENT == 45);
         System.out.println("WebLoadPolicyTest "+ + passed + "/"
                 + passed + " passed");
     }

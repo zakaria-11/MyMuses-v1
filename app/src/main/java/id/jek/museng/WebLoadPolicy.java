@@ -9,8 +9,8 @@ final class WebLoadPolicy {
     static final long TIMEOUT_MS = 12_000L;
     static final int RETRY_MIN_DP = 160;
     static final int RETRY_MAX_DP = 240;
-    static final int SHEET_MAX_PERCENT = 70;
-    static final int SHEET_MAX_DP = 520;
+    static final int SHEET_MAX_PERCENT = 45;
+    static final int SHEET_MAX_DP = 360;
 
     // Z-order Web (Aras): satu modal pada satu waktu.
     static final int Z_WEB = 0;

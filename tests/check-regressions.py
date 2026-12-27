@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1006 1.1.5 + versi 1007/1.2.0",
-          read("tests/version-floor.txt").strip().endswith("1006 1.1.5")
-          and "CODE = 1007" in read(
+    check("floor 1007 1.2.0 + versi 1008/1.2.1",
+          read("tests/version-floor.txt").strip().endswith("1007 1.2.0")
+          and "CODE = 1008" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -858,7 +858,7 @@ def main():
           and "browserDockScrim" in main_java
           and "dockGeneration" in main_java
           and "slideFadeOut" in main_java
-          and "WebLoadPolicy.Z_DOCK" in main_java)
+          and "menuScroll.setElevation(0)" in main_java)
     check("web fixture skeleton reload ditolak",
           "WebLoadPolicy.skeletonVisible" not in main_java.replace(
               "WebLoadPolicy.skeletonVisible", "skeletonSelalu"))
@@ -884,7 +884,7 @@ def main():
                       "Broadcast prompt", "Salin URL",
                       "Buka halaman ini di browser", "Unduhan",
                       "Bersihkan cache akun ini", "Logout akun ini",
-                      "Ganti akun"):
+                      "Ganti"):
             if ('"' + label + '"') not in src:
                 bad.append("hilang:" + label)
         for token in ("WebBubblePolicy.TARGET_DP",
@@ -934,7 +934,7 @@ def main():
         for t in ("root.setBackgroundColor(opaque(pal.bg))",
                   "content.setBackgroundColor(opaque(pal.bg))",
                   "webSwitchAccountId","onPageCommitVisible",
-                  "WebLoadPolicy.sheetHeightDp","Preferensi cepat",
+                  "WebLoadPolicy.sheetHeightDp","Fungsi Web akun aktif",
                   "actionGrid","webBubbleLastTouchMs",
                   "WebBubblePolicy.renderAlpha",
                   "ChipLayoutPolicy.label(f)"):
@@ -979,7 +979,7 @@ def main():
                   "cards.length; i += 2","LinearProgressIndicator bar",
                   "verdictChip(\"Sehat ","verdictChip(\"Perhatian ",
                   "verdictChip(\"Kritis ","terakhir dicek ","\"Perbaiki\"",
-                  "zero) chip.setAlpha(0.45f)",
+                  "Ui.tint(pal.surface, pal.muted, 0.18f)",
                   # Identity bar Tim/Prompt + Ganti, Web full-bleed deviasi
                   "Ganti ›"):
             if t not in src: bad.append(t)
@@ -1002,6 +1002,46 @@ def main():
     check("v120 fixture font hilang ditolak",
           scan_design(main_java, ui_text.replace("PlusJakartaSans.ttf","FontLain.ttf"))!=[])
     check("v120 fixture design polos ditolak", scan_design(main_java.replace("Ui.gradient","Ui.rounded"), ui_text)!=[])
+    # --- v1.2.1 sheet ringkas 6 + tint opak penuh ---
+    tower_text = read("app/src/main/java/id/jek/museng/TowerMiniView.java")
+    def scan_v121(src, ui, tower, flt):
+        bad=[]
+        for t in ('"Ganti", "Auto", "Prompt"','"Muat", "Mode", "Setelan"',
+                  "ringAvatar(a, 32)","ringAvatar(acc, 32)",
+                  "Ui.dp(this, 72), Ui.dp(this, 48)",
+                  "pal.border, 28, this","menuScroll.setElevation(0)",
+                  "sheetContentDp","Fungsi Web akun aktif",
+                  '"HUB", "Kelola akun"','"Reset posisi gelembung"',
+                  '"Logout akun ini"',"Getaran dek","Kaca hemat",
+                  "Tahan layar menyala"):
+            if t not in src: bad.append(t)
+        seg = src.split("String[] actions = {",1)[-1].split("};",1)[0] if "String[] actions = {" in src else ""
+        if seg.count('"') != 12: bad.append("sheet item bukan 6")
+        if "int a = 255;" not in ui: bad.append("palette opak")
+        for token in ("chip.setAlpha","ripple(0x00000000",
+                      "setBackgroundColor(pal.",
+                      "ColorStateList.valueOf(pal.surfaceAlt)",
+                      "sw.setAlpha"):
+            if token in src: bad.append("alpha scroll: "+token)
+        if "(a << 24)" in tower: bad.append("tower alpha paint")
+        if "Ui.tint(Ui.opaqueFill(pal.surfaceAlt)" not in tower:
+            bad.append("tower campur opak")
+        if "ColorStateList.valueOf(pal.surfaceAlt)" in flt:
+            bad.append("panel tint alpha")
+        return bad
+    check("v121 sheet6 geometri tint opak",
+          scan_v121(main_java, ui_text, tower_text, float_text)==[])
+    check("v121 fixture sheet item ketujuh ditolak",
+          scan_v121(main_java.replace('"Muat", "Mode", "Setelan"',
+              '"Muat", "Mode", "Setelan", "Logout"'),
+              ui_text, tower_text, float_text)!=[])
+    check("v121 fixture tint alpha ditolak",
+          scan_v121(main_java+" chip.setAlpha(0.45f)",
+              ui_text, tower_text, float_text)!=[])
+    check("v121 fixture palette translusen ditolak",
+          scan_v121(main_java, ui_text.replace("int a = 255;",
+              "int a = alphaPercent * 255 / 100;"),
+              tower_text, float_text)!=[])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

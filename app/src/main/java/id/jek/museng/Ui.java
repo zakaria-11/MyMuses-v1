@@ -33,7 +33,11 @@ public final class Ui {
 
         /** preset 0-3 dark variants, 4 light. alphaPercent = UI opacity over wallpaper. */
         Palette(int preset, int alphaPercent) {
-            int a = Math.max(35, Math.min(100, alphaPercent)) * 255 / 100;
+            // v1.2.1 anti-ghosting: permukaan palette SELALU opak
+            // penuh. alphaPercent wallpaper tidak boleh membuat
+            // bg/surface/surfaceAlt translusen (tint alpha di
+            // scroll = teks dobel). Warna dicampur opak, bukan alpha.
+            int a = 255;
             switch (preset) {
                 case 1: // Violet
                     dark = true;

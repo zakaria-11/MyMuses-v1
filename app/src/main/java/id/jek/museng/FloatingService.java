@@ -143,7 +143,7 @@ public class FloatingService extends Service {
         android.graphics.drawable.GradientDrawable bg =
                 new android.graphics.drawable.GradientDrawable();
         bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        bg.setColor(a != null ? a.color : pal.accent);
+        bg.setColor(Ui.opaqueFill(a != null ? a.color : pal.accent));
         bg.setStroke(Math.max(2, Ui.dp(this, 3)),
                 a != null ? a.color : pal.accent);
         b.setBackground(bg);
@@ -932,7 +932,7 @@ public class FloatingService extends Service {
                         + (pending > 0 ? " (" + pending + " menunggu)" : ""));
         big.setTextColor(pal.onAccent);
         big.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(pal.accent));
+                android.content.res.ColorStateList.valueOf(Ui.opaqueFill(pal.accent)));
         big.setTextSize(15);
         big.setOnClickListener(v -> {
             if (!guardPanelAction()) return;
@@ -1196,7 +1196,7 @@ public class FloatingService extends Service {
         b.setAllCaps(false);
         b.setTextSize(13);
         b.setTextColor(pal.text);
-        b.setBackgroundTintList(ColorStateList.valueOf(pal.surfaceAlt));
+        b.setBackgroundTintList(ColorStateList.valueOf(Ui.opaqueFill(pal.surfaceAlt)));
         b.setStrokeColor(ColorStateList.valueOf(pal.border));
         b.setStrokeWidth(Math.max(1, Ui.dp(this, 1)));
         b.setCornerRadius(Ui.dp(this, 10));

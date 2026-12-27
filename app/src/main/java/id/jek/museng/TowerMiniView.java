@@ -151,10 +151,12 @@ final class TowerMiniView extends FrameLayout {
         }
     }
 
-    private static int withAlphaFactor(int color, float factor) {
-        int a = Math.round(((color >>> 24) & 0xFF)
-                * Math.max(0f, Math.min(1f, factor)));
-        return (a << 24) | (color & 0x00FFFFFF);
+    /** v1.2.1: faktor redup dicampur OPAK ke permukaan menara,
+     *  bukan alpha (alpha di scroll = ghosting). Hasil alpha 255. */
+    private int withAlphaFactor(int color, float factor) {
+        float f = Math.max(0f, Math.min(1f, factor));
+        return Ui.tint(Ui.opaqueFill(pal.surfaceAlt),
+                Ui.opaqueFill(color), f);
     }
 
     private static String initial(HubPolicy.Panel p) {

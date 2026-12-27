@@ -44,3 +44,8 @@
 - Dek bawah glass hide peek 18dp, sentuh reveal + haptic tick + wiggle rotasi ±1,4° translasi ±1,2dp siklus 220ms cap 2,5dtk, berhenti UP/CANCEL/detach/pause/reduce (border+tick), klik item, tanpa tombol menu, highlight biru hilang micro-scale.
 - Web full-bleed tetap; menu gelembung satu sheet Setelan saja. Deviasi eksplisit: semua fungsi lama tetap terenumerasi di sheet Setelan/Setelan app, bukan dihapus. Prefs live getaran/kaca hemat/tahan layar/kurangi animasi, kelola akun, reset gelembung, versi.
 - Freeze design: grid metrik 6 kartu, verdict chips, font Plus Jakarta Sans/JetBrains Mono OFL, identity bar Tim/Prompt, Web full-bleed deviasi eksplisit dicatat. Dek hide getar klik tanpa tombol/biru, menu glass, gelembung Setelan, bar hilang, pulse/warming/feed/empty/reduce dipertahankan.
+
+## v1.2.1 — sheet ringkas + tint opak
+- Sheet maks 45% wrap, lebar maks 420dp radius 28 tanpa shadow/blur, header 56 avatar 32 Auto chip 72x48, avatar ganti 32 latar surface, grid 6 Ganti/Auto/Prompt/Muat/Mode/Setelan baris 52 target 48, keyboard menutup sheet.
+- Fungsi sekunder relokasi Setelan app Fungsi Web akun aktif: HUB/kelola/navigasi/cari/handoff/broadcast/URL/unduhan/cache/reset/logout/versi + getaran/kaca/tahan; tema/blur tetap Setelan tampilan. Tanpa item ketujuh/deskripsi duplikat.
+- Palette bg/surface/surfaceAlt opak 255 selalu; chip nol, baris menu, tint tombol/panel, swatch, lampu/avatar menara dicampur opak bukan alpha. Gate scan + tamper.

@@ -1430,7 +1430,7 @@ public class MainActivity extends AppCompatActivity {
                 BadgeDrawable badge = bottomNav.getOrCreateBadge(
                         R.id.nav_accounts);
                 badge.setNumber(attention);
-                badge.setBackgroundColor(pal.danger);
+                badge.setBackgroundColor(opaque(pal.danger));
                 badge.setBadgeTextColor(0xFFFFFFFF);
                 badge.setVisible(true);
             } else {
@@ -1682,7 +1682,7 @@ public class MainActivity extends AppCompatActivity {
         b.setTextColor(pal.onAccent);
         b.setAllCaps(false);
         b.setTypeface(Ui.uiFont(this, true));
-        b.setBackgroundTintList(ColorStateList.valueOf(pal.accent));
+        b.setBackgroundTintList(ColorStateList.valueOf(opaque(pal.accent)));
         b.setCornerRadius(Ui.dp(this, 12));
         b.setStrokeWidth(0);
         b.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
@@ -1696,7 +1696,7 @@ public class MainActivity extends AppCompatActivity {
         b.setTextColor(pal.text);
         b.setAllCaps(false);
         b.setTypeface(Ui.uiFont(this, true));
-        b.setBackgroundTintList(ColorStateList.valueOf(pal.surfaceAlt));
+        b.setBackgroundTintList(ColorStateList.valueOf(opaque(pal.surfaceAlt)));
         b.setStrokeColor(ColorStateList.valueOf(pal.border));
         b.setStrokeWidth(Math.max(1, Ui.dp(this, 1)));
         b.setCornerRadius(Ui.dp(this, 12));
@@ -2026,10 +2026,11 @@ public class MainActivity extends AppCompatActivity {
     private TextView verdictChip(String label, int color, boolean zero) {
         TextView chip = Ui.text(this, label, 11,
                 zero ? pal.muted : color, true);
-        chip.setBackground(Ui.rounded(pal.surface, pal.border, 20, this));
+        chip.setBackground(Ui.rounded(zero
+                ? Ui.tint(pal.surface, pal.muted, 0.18f) : pal.surface,
+                pal.border, 20, this));
         chip.setPadding(Ui.dp(this, 9), Ui.dp(this, 4),
                 Ui.dp(this, 9), Ui.dp(this, 4));
-        if (zero) chip.setAlpha(0.45f);
         LinearLayout.LayoutParams lp = Ui.wrapWrap();
         lp.rightMargin = Ui.dp(this, 6);
         chip.setLayoutParams(lp);
@@ -2705,11 +2706,12 @@ public class MainActivity extends AppCompatActivity {
             lp.rightMargin = Ui.dp(this, 8);
             sw.setLayoutParams(lp);
             sw.setBackground(Ui.circle(color));
-            sw.setAlpha(color == chosen[0] ? 1f : 0.35f);
+            sw.setScaleX(color == chosen[0] ? 1f : 0.78f);
+            sw.setScaleY(color == chosen[0] ? 1f : 0.78f);
             sw.setOnClickListener(v -> {
                 chosen[0] = color;
-                for (View s : swatchViews) s.setAlpha(0.35f);
-                v.setAlpha(1f);
+                for (View s : swatchViews) { s.setScaleX(0.78f); s.setScaleY(0.78f); }
+                v.setScaleX(1f); v.setScaleY(1f);
             });
             swatchViews.add(sw);
             swatches.addView(sw);
@@ -4134,6 +4136,68 @@ public class MainActivity extends AppCompatActivity {
         return storageWrap;
         });
 
+        // Fungsi Web akun aktif (pindah dari sheet gelembung
+        // v1.2.1): semua fungsi lama tetap terjangkau di sini.
+        addSettingsSection(col, "fungsiweb", "Fungsi Web akun aktif",
+                store.byId(activeAccountId) == null
+                        ? "buka satu akun dulu"
+                        : "akun aktif: "
+                                + store.byId(activeAccountId).name,
+                () -> {
+        CardLayout webCard = card();
+        Store.Account wa = store.byId(activeAccountId);
+        if (wa == null) {
+            webCard.addView(Ui.text(this,
+                    "Buka satu akun di tab Web dulu, lalu fungsi "
+                            + "akun aktif muncul di sini.",
+                    13, pal.muted, false));
+            return webCard;
+        }
+        webCard.addView(switchRow("Getaran dek", "Tick saat dek disentuh",
+                store.deckHaptics(), v -> store.setDeckHaptics(v)));
+        webCard.addView(switchRow("Kaca hemat (tanpa blur berat)",
+                "Dek translusen ringan", store.glassHemat(), v -> {
+                    store.setGlassHemat(v); styleBottomNav(bottomNav);
+                }));
+        webCard.addView(switchRow("Tahan layar menyala",
+                "Selama app terbuka", store.keepScreenOn(), v -> {
+                    store.setKeepScreenOn(v); applyKeepScreenOn();
+                }));
+        String[] webActions = {
+                "HUB", "Kelola akun",
+                "Mundur", "Maju", "Beranda Muse", "Cari di halaman",
+                "Lanjut di akun lain (handoff)", "Broadcast prompt",
+                wa.desktopUa ? "Mode mobile" : "Mode desktop",
+                "Salin URL", "Buka halaman ini di browser",
+                "Unduhan", "Bersihkan cache akun ini",
+                "Reset posisi gelembung", "Logout akun ini"};
+        for (int i = 0; i < webActions.length; i += 2) {
+            LinearLayout gridRow = Ui.row(this);
+            for (int j = i; j < Math.min(i + 2, webActions.length); j++) {
+                final String label = webActions[j];
+                MaterialButton btn = ghostButton(label);
+                btn.setMinHeight(Ui.dp(this, 48));
+                btn.setOnClickListener(v -> {
+                    if ("Cari di halaman".equals(label)
+                            || "Mundur".equals(label)
+                            || "Maju".equals(label)) {
+                        screen = Screen.BROWSER;
+                        render();
+                        if (content != null) content.post(
+                                () -> browserMenuAction(label, wa));
+                    } else {
+                        browserMenuAction(label, wa);
+                    }
+                });
+                gridRow.addView(btn, Ui.weight());
+            }
+            webCard.addView(gridRow);
+        }
+        webCard.addView(Ui.text(this, "Versi " + AppVersion.NAME
+                + " · mode Web full-bleed", 12, pal.muted, false));
+        return webCard;
+        });
+
         TextView about = Ui.text(this,
                 "My Muses v" + AppVersion.NAME + " \u00b7 "
                         + (multiProfile ? "isolasi MULTI_PROFILE aktif"
@@ -5253,7 +5317,7 @@ public class MainActivity extends AppCompatActivity {
                 pair.setPadding(0, Ui.dp(this, 10), 0, 0);
                 pair.addView(ringAvatar(da, 28));
                 View line = new View(this);
-                line.setBackgroundColor(pal.lampQueue);
+                line.setBackgroundColor(opaque(pal.lampQueue));
                 LinearLayout.LayoutParams llp =
                         new LinearLayout.LayoutParams(0,
                                 Ui.dp(this, 2), 1f);
@@ -8642,7 +8706,7 @@ public class MainActivity extends AppCompatActivity {
             t.setGravity(Gravity.CENTER);
             box.addView(t);
         }
-        box.setBackground(Ui.ripple(0x00000000, 0, 12, this,
+        box.setBackground(Ui.ripple(opaque(pal.surfaceAlt), pal.border, 12, this,
                 (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
         box.setOnClickListener(click);
         return box;
@@ -8756,7 +8820,7 @@ public class MainActivity extends AppCompatActivity {
         row.setMinimumHeight(Ui.dp(this, 48));
         row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6),
                 Ui.dp(this, 12), Ui.dp(this, 6));
-        row.setBackground(Ui.ripple(0x00000000, 0, 12, this,
+        row.setBackground(Ui.ripple(opaque(pal.surfaceAlt), pal.border, 12, this,
                 (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
         LinearLayout tt = Ui.column(this);
         tt.addView(Ui.text(this, label, 14, pal.text, false));
@@ -9018,67 +9082,72 @@ public class MainActivity extends AppCompatActivity {
         attach(webWrap, scrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        // Menu ringkas gelembung: identitas, ganti akun, semua
-        // fungsi chrome/menu lama terenumerasi di sini.
+        // Sheet ringkas total v1.2.1: identitas kecil + Auto pill
+        // kecil, avatar ganti kecil, grid maks 6 aksi. Daftar aksi
+        // panjang dihapus; fungsi lain hidup di Setelan app
+        // (Fungsi Web akun aktif), terenumerasi gate.
         android.widget.ScrollView menuScroll =
                 opaqueScroll(new android.widget.ScrollView(this), pal.surface);
         menuScroll.setBackground(Ui.rounded(opaque(pal.surface),
-                pal.border, 20, this));
-        menuScroll.setElevation(Ui.dp(this, WebLoadPolicy.Z_DOCK));
+                pal.border, 28, this));
+        // Tanpa shadow/blur: layer stale penyebab ghosting.
+        menuScroll.setElevation(0);
+        menuScroll.setClipToOutline(true);
         LinearLayout menu = Ui.column(this);
         menu.setBackgroundColor(opaque(pal.surface));
-        menu.setPadding(Ui.dp(this, 8), Ui.dp(this, 8),
-                Ui.dp(this, 8), Ui.dp(this, 8));
+        menu.setPadding(Ui.dp(this, 10), Ui.dp(this, 8),
+                Ui.dp(this, 10), Ui.dp(this, 8));
         LinearLayout identity = Ui.row(this);
         identity.setMinimumHeight(Ui.dp(this, 56));
-        identity.setPadding(Ui.dp(this, 8), Ui.dp(this, 4),
-                Ui.dp(this, 8), Ui.dp(this, 4));
-        identity.addView(ringAvatar(a, 40));
+        identity.addView(ringAvatar(a, 32));
         LinearLayout texts = Ui.column(this);
-        texts.setPadding(Ui.dp(this, 10), 0, 0, 0);
-        texts.addView(Ui.text(this, a.name, 16, pal.text, true));
-        browserStatus = Ui.text(this, statusText(a) + " · "
-                + (anyAutomation(a) ? "Auto ON" : "Auto OFF"),
-                12, statusColor(a), false);
+        texts.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        texts.addView(Ui.text(this, a.name, 14, pal.text, true));
+        browserStatus = Ui.text(this, statusText(a), 11,
+                statusColor(a), false);
         texts.addView(browserStatus);
         identity.addView(texts, Ui.weight());
-        menu.addView(Ui.text(this, "Setelan", 18, pal.text, true));
-        menu.addView(identity);
         autoChip = Ui.text(this,
                 anyAutomation(a) ? "Auto ON" : "Auto OFF", 11,
                 anyAutomation(a) ? pal.onAccent : pal.muted, true);
         autoChip.setGravity(Gravity.CENTER);
         autoChip.setMinimumHeight(Ui.dp(this, 48));
+        autoChip.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
         autoChip.setBackground(Ui.rounded(
-                anyAutomation(a) ? pal.accent : pal.surfaceAlt,
+                anyAutomation(a) ? opaque(pal.accent)
+                        : Ui.tint(pal.surface, pal.muted, 0.18f),
                 pal.border, 20, this));
+        autoChip.setLayoutParams(new LinearLayout.LayoutParams(
+                Ui.dp(this, 72), Ui.dp(this, 48)));
         autoChip.setOnClickListener(v -> {
             hideDock(true);
             showAutomationDialog(a);
         });
-        menu.addView(autoChip);
-        menu.addView(Ui.text(this, "Ganti akun", 12, pal.muted, true));
+        identity.addView(autoChip);
+        menu.addView(identity);
+        // Avatar ganti kecil, tanpa kotak hitam: latar surface sama.
         android.widget.HorizontalScrollView avatarScroll =
-                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.bg);
+                opaqueScroll(new android.widget.HorizontalScrollView(this), pal.surface);
         avatarScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout avatarRow = Ui.row(this);
+        avatarRow.setBackgroundColor(opaque(pal.surface));
         for (Store.Account acc : store.accounts) {
             boolean active = acc.id.equals(a.id);
             LinearLayout cell = Ui.column(this);
             cell.setGravity(Gravity.CENTER);
-            cell.setMinimumWidth(Ui.dp(this, 64));
-            cell.setMinimumHeight(Ui.dp(this, 72));
+            cell.setMinimumWidth(Ui.dp(this, 52));
+            cell.setMinimumHeight(Ui.dp(this, 56));
+            cell.setBackgroundColor(opaque(pal.surface));
             cell.setContentDescription("Pindah ke akun " + acc.name
                     + ", " + towerStatus(acc));
-            View av = ringAvatar(acc, 40);
+            View av = ringAvatar(acc, 32);
             if (active) { av.setScaleX(1.06f); av.setScaleY(1.06f); }
             cell.addView(av);
-            TextView nm = Ui.text(this, acc.name, 11,
+            TextView nm = Ui.text(this, acc.name, 10,
                     active ? pal.text : pal.muted, active);
             nm.setGravity(Gravity.CENTER);
             nm.setMaxLines(1);
             cell.addView(nm);
-            cell.addView(Ui.statusDot(this, statusColor(acc), 8));
             cell.setOnClickListener(v -> {
                 hideDock(true);
                 if (!acc.id.equals(activeAccountId)) {
@@ -9090,64 +9159,19 @@ public class MainActivity extends AppCompatActivity {
         }
         avatarScroll.addView(avatarRow);
         menu.addView(avatarScroll);
-        LinearLayout switchBox = Ui.column(this);
-        switchBox.setVisibility(View.GONE);
-        switchBox.addView(switchRow("Getaran dek", "Tick saat dek disentuh", store.deckHaptics(),
-                v -> store.setDeckHaptics(v)));
-        switchBox.addView(switchRow("Kaca hemat (tanpa blur berat)", "Dek translusen ringan",
-                store.glassHemat(), v -> {
-                    store.setGlassHemat(v); styleBottomNav(bottomNav);
-                }));
-        switchBox.addView(switchRow("Tahan layar menyala", "Selama app terbuka",
-                store.keepScreenOn(), v -> {
-                    store.setKeepScreenOn(v); applyKeepScreenOn();
-                }));
-        switchBox.addView(switchRow("Kurangi animasi", "Gerak snap, tick tetap",
-                store.reduceAnimations(), v -> {
-                    store.setReduceAnimations(v);
-                    if (anim != null) anim.setEnabled(v,
-                            Anim.durationScale(this));
-                }));
-        TextView switchSummary = Ui.text(this,
-                "Preferensi cepat  ›", 14, pal.text, true);
-        switchSummary.setMinimumHeight(Ui.dp(this, 48));
-        switchSummary.setGravity(Gravity.CENTER_VERTICAL);
-        switchSummary.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
-        switchSummary.setOnClickListener(v -> {
-            boolean open = switchBox.getVisibility() != View.VISIBLE;
-            switchBox.setVisibility(open ? View.VISIBLE : View.GONE);
-            switchSummary.setText(open
-                    ? "Preferensi cepat  ⌄" : "Preferensi cepat  ›");
-        });
-        menu.addView(switchSummary);
-        menu.addView(switchBox);
-        menu.addView(Ui.text(this, "Versi " + AppVersion.NAME
-                + " · mode Web full-bleed", 12, pal.muted, false));
         String[] actions = {
-                "HUB", "Mundur", "Maju", "Muat ulang", "Prompt cepat",
-                "Otomasi akun ini", "Beranda Muse", "Cari di halaman",
-                "Lanjut di akun lain (handoff)", "Broadcast prompt",
-                a.desktopUa ? "Mode mobile" : "Mode desktop",
-                "Salin URL", "Buka halaman ini di browser",
-                "Unduhan", "Bersihkan cache akun ini",
-                "Kelola akun", "Reset posisi gelembung",
-                "Setelan app", "Logout akun ini"};
+                "Ganti", "Auto", "Prompt",
+                "Muat", "Mode", "Setelan"};
         LinearLayout actionGrid = Ui.column(this);
-        for (int i = 0; i < actions.length; i += 2) {
+        for (int i = 0; i < actions.length; i += 3) {
             LinearLayout gridRow = Ui.row(this);
-            for (int j = i; j < Math.min(i + 2, actions.length); j++) {
+            for (int j = i; j < Math.min(i + 3, actions.length); j++) {
                 final String label = actions[j];
-                boolean enabled = true;
-                if ("Mundur".equals(label)) enabled = wv.canGoBack();
-                if ("Maju".equals(label)) enabled = wv.canGoForward();
-                View row = menuRow(label,
-                        enabled ? "" : "Tidak tersedia", v -> {
-                            hideDock(true);
-                            browserMenuAction(label, a);
-                        });
-                row.setEnabled(enabled);
-                row.setAlpha(enabled ? 1f : 0.45f);
-                row.setMinimumHeight(Ui.dp(this, 48));
+                View row = menuRow(label, "", v -> {
+                    hideDock(true);
+                    browserMenuAction(label, a);
+                });
+                row.setMinimumHeight(Ui.dp(this, 52));
                 gridRow.addView(row, Ui.weight());
             }
             actionGrid.addView(gridRow);
@@ -9156,13 +9180,15 @@ public class MainActivity extends AppCompatActivity {
         menuScroll.addView(menu);
         menuScroll.setVisibility(View.GONE);
         browserDock = menuScroll;
-        int menuW = Math.min(Ui.dp(this, 320),
+        int menuW = Math.min(Ui.dp(this, 420),
                 getResources().getDisplayMetrics().widthPixels
                         - Ui.dp(this, 24));
         int screenDp = Math.round(getResources().getDisplayMetrics()
                 .heightPixels / getResources().getDisplayMetrics().density);
+        int sheetContentDp = 56 + 56 + 52 * 2 + 16;
         FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(
-                menuW, Ui.dp(this, WebLoadPolicy.sheetHeightDp(screenDp)));
+                menuW, Ui.dp(this, Math.min(sheetContentDp,
+                        WebLoadPolicy.sheetHeightDp(screenDp))));
         menuLp.gravity = Gravity.TOP | Gravity.END;
         menuLp.topMargin = Ui.dp(this, 12);
         menuLp.rightMargin = Ui.dp(this, 8);
@@ -9307,6 +9333,28 @@ public class MainActivity extends AppCompatActivity {
     private void browserMenuAction(String t, Store.Account a) {
         WebView wv = pool.get(a.id);
         switch (t) {
+            case "Ganti": {
+                if (store.accounts.size() > 1) {
+                    int idx = 0;
+                    for (int i = 0; i < store.accounts.size(); i++) {
+                        if (store.accounts.get(i).id.equals(a.id)) idx = i;
+                    }
+                    Store.Account next = store.accounts.get(
+                            (idx + 1) % store.accounts.size());
+                    updateWebSkeleton("Memuat " + next.name + "…");
+                    openAccount(next.id);
+                } else {
+                    toast("Baru satu akun");
+                }
+                break;
+            }
+            case "Mode":
+                a.desktopUa = !a.desktopUa;
+                store.saveAccounts();
+                applyUserAgent(a);
+                toast(a.desktopUa ? "Mode desktop aktif"
+                        : "Mode mobile aktif");
+                break;
             case "HUB":
                 screen = Screen.TEAM;
                 teamHubMode = true;
@@ -9318,11 +9366,11 @@ public class MainActivity extends AppCompatActivity {
             case "Maju":
                 if (wv != null && wv.canGoForward()) wv.goForward();
                 break;
-            case "Muat ulang":
+            case "Muat": case "Muat ulang":
                 updateWebSkeleton("Memuat…");
                 if (wv != null) wv.reload();
                 break;
-            case "Otomasi akun ini":
+            case "Auto": case "Otomasi": case "Otomasi akun ini":
                 showAutomationDialog(a);
                 break;
             case "Beranda Muse":
@@ -9334,7 +9382,7 @@ public class MainActivity extends AppCompatActivity {
                     findInput.requestFocus();
                 }
                 break;
-            case "Prompt cepat":
+            case "Prompt": case "Prompt cepat":
                 screen = Screen.PROMPTS;
                 render();
                 break;
@@ -9384,7 +9432,7 @@ public class MainActivity extends AppCompatActivity {
             case "Reset posisi gelembung":
                 webBubbleX = -1; webBubbleY = -1; render();
                 toast("Posisi gelembung direset"); break;
-            case "Setelan app":
+            case "Setelan": case "Setelan app":
                 screen = Screen.SETTINGS; render(); break;
             case "Logout akun ini":
                 confirmLogout(a);
@@ -10180,12 +10228,12 @@ public class MainActivity extends AppCompatActivity {
         closeOverlay();
         Store.Account a = store.byId(accountId);
         FrameLayout overlay = new FrameLayout(this);
-        overlay.setBackgroundColor(pal.bg);
+        overlay.setBackgroundColor(opaque(pal.bg));
         overlay.setFilterTouchesWhenObscured(true);
         LinearLayout col = Ui.column(this);
 
         LinearLayout bar = Ui.row(this);
-        bar.setBackgroundColor(pal.surface);
+        bar.setBackgroundColor(opaque(pal.surface));
         bar.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
         TextView close = Ui.text(this, "✕ Tutup", 15, pal.accent, true);
         close.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
