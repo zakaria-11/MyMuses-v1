@@ -3,8 +3,6 @@ package id.jek.museng;
 /** Gerak tenang Menara Lampu (v1.1.0), logika murni.
  *  Hanya alpha/translasi/skala; tidak pernah padding/insets/layout. */
 final class MotionPolicy {
-    static final float ENTER_ALPHA_MIN = 0.92f;
-    static final int ENTER_TRANSLATION_DP = 12;
     static final int FAST_MS = 120;
     static final int BASE_MS = 200;
     static final int ENTRANCE_MS = 280;

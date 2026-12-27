@@ -1,4 +1,4 @@
-# My Muses v1.2.1
+# My Muses v1.2.2
 
 Manajer multi-akun Muse untuk Android. Tiap akun punya tab WebView dengan
 sesi login terisolasi, jadi pindah akun tidak perlu login ulang.
@@ -374,3 +374,7 @@ dan topik, mulai 2 giliran untuk uji. Stop kapan saja dari bar
 diskusi. Draf kamu di composer tidak pernah ditimpa; sisa prompt
 diskusi ditawarkan dikosongkan satu ketuk.
 - Dashboard Akun persis prototipe ruang: verdict chips sehat/perhatian/kritis (nol redup), terakhir dicek, Perbaiki, grid metrik 2 kolom 6 kartu (akun aktif, sesi hangat bar, otomasi bar, perlu login, unduhan, proxy), font bundel Plus Jakarta Sans + JetBrains Mono (OFL disertakan). Identity bar Tim/Prompt; Web deviasi eksplisit full-bleed satu gelembung identitas (keputusan Jek), bukan identity bar permanen.
+
+## Yang baru di v1.2.2
+- Akar ghosting HP: transisi alpha/geser layar, wallpaper di belakang root, dek kaca translusen+elevasi, RecyclerView bersarang/recycling, fading edge, ripple transparan, dan render status bridge di tengah scroll. Semua dibuang/ditunda: root/window/layar opak, nol transisi layar, satu pemilik scroll vertikal, baris langsung, posisi scroll pulih, accordion instan tanpa animasi layout.
+- Wallpaper hanya pratinjau Setelan Tema; kontrol transparansi/blur permukaan dihapus. Preset bawaan Monitor Gelap/Terang ruang.

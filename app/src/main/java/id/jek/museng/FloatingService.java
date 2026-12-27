@@ -147,7 +147,7 @@ public class FloatingService extends Service {
         bg.setStroke(Math.max(2, Ui.dp(this, 3)),
                 a != null ? a.color : pal.accent);
         b.setBackground(bg);
-        b.setElevation(Ui.dp(this, 8));
+        b.setElevation(0);
         int size = Ui.dp(this, 44);
         FrameLayout.LayoutParams blp =
                 new FrameLayout.LayoutParams(size, size);
@@ -548,7 +548,7 @@ public class FloatingService extends Service {
             lockedCol.setBackground(Ui.rounded(pal.surface, pal.border, 18, this));
             lockedCol.setPadding(Ui.dp(this, 16), Ui.dp(this, 14),
                     Ui.dp(this, 16), Ui.dp(this, 14));
-            lockedCol.setElevation(Ui.dp(this, 10));
+            lockedCol.setElevation(0);
             TextView lockedTitle = Ui.text(this, "My Muses terkunci ⠿", 16, pal.text, true);
             lockedCol.addView(lockedTitle);
             TextView lockedSub = Ui.text(this,
@@ -608,7 +608,7 @@ public class FloatingService extends Service {
         LinearLayout col = Ui.column(this);
         col.setBackground(Ui.rounded(pal.surface, pal.border, 18, this));
         col.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
-        col.setElevation(Ui.dp(this, 10));
+        col.setElevation(0);
         // Tepi tumpukan kartu lantai offset 6/12dp (statis).
         for (int edge : new int[]{12, 6}) {
             View stackEdge = new View(this);
@@ -989,7 +989,7 @@ public class FloatingService extends Service {
                 cell.setContentDescription(label);
                 cell.setBackground(Ui.ripple(pal.surfaceAlt,
                         pal.border, 12, this,
-                        (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
+                        pal.accent));
                 IconView icon = new IconView(this,
                         (IconView.Kind) actions[j][0], pal.text);
                 icon.setLayoutParams(new LinearLayout.LayoutParams(

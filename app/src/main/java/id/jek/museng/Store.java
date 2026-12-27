@@ -482,7 +482,7 @@ public final class Store {
         if (prefs.contains("themePreset")) {
             return clamp(safeInt("themePreset", 0), 0, 6);
         }
-        return "light".equals(themeMode()) ? 4 : 0;
+        return "light".equals(themeMode()) ? 6 : 5; // Monitor Terang/Gelap ruang
     }
     public void setThemePreset(int v) {
         prefs.edit().putInt("themePreset", clamp(v, 0, 6)).apply();

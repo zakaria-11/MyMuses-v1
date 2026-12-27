@@ -134,13 +134,12 @@ public final class Ui {
 
     /** Ripple untuk permukaan custom (v1.1.0): semua kartu/baris
      *  ketuk memakai ini, bukan background polos tanpa umpan balik. */
-    public static RippleDrawable ripple(int fill, int stroke,
+    public static GradientDrawable ripple(int fill, int stroke,
                                         float radiusDp, Context ctx,
                                         int rippleColor) {
-        GradientDrawable content = rounded(fill, stroke, radiusDp, ctx);
-        GradientDrawable mask = rounded(0xFFFFFFFF, 0, radiusDp, ctx);
-        return new RippleDrawable(
-                ColorStateList.valueOf(rippleColor), content, mask);
+        // v1.2.2 nol ripple transparan di permukaan scroll:
+        // isi opak polos, umpan balik dari perubahan state.
+        return rounded(fill, stroke, radiusDp, ctx);
     }
 
     /** Titik status lampu kecil. */

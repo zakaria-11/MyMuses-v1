@@ -60,9 +60,6 @@ import android.content.res.ColorStateList;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-import androidx.recyclerview.widget.DiffUtil;
 import com.google.android.material.badge.BadgeDrawable;
 import androidx.core.widget.NestedScrollView;
 
@@ -212,6 +209,9 @@ public class MainActivity extends AppCompatActivity {
     private String teamDraftRoomId;
     private boolean teamComposerFocused;
     private NestedScrollView teamScroll;
+    private final java.util.Map<String,Integer> pageScrollY = new java.util.HashMap<>();
+    private long lastPageScrollAt;
+    private boolean statusRenderQueued;
     private FrameLayout overlayRoot;
     private FrameLayout lockRoot;
     // Render tidak boleh reentrant: render() di tengah renderInternal()
@@ -264,7 +264,6 @@ public class MainActivity extends AppCompatActivity {
     private HubPolicy.Filter hubFilter = HubPolicy.Filter.ALL;
     private String hubSearch = "";
     private boolean hubAttentionOnly;
-    private HubPanelAdapter hubAdapter;
     private boolean teamHubMode = true;
     private String accountFilter = "Semua";
     private String promptCategory = "Semua";
@@ -393,7 +392,7 @@ public class MainActivity extends AppCompatActivity {
         team = new TeamData(this);
         anim = new Anim(store.reduceAnimations(),
                 Anim.durationScale(this));
-        pal = new Ui.Palette(store.themePreset(), store.wallpaperAlpha());
+        pal = new Ui.Palette(store.themePreset(), 100);
         bridgeScriptTemplate = loadBridgeScript();
         try {
             multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
@@ -404,17 +403,20 @@ public class MainActivity extends AppCompatActivity {
         createNotificationChannel();
 
         rootFrame = new FrameLayout(this);
+        rootFrame.setBackgroundColor(opaque(pal.bg));
+        rootFrame.setClipChildren(true);
+        rootFrame.setClipToPadding(true);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(opaque(pal.bg)));
         rootFrame.setFilterTouchesWhenObscured(true);
         // Arah layout ditetapkan sekali di akar; perubahan konfigurasi
         // tidak lagi memicu resetResolvedLayoutDirection berantai
         // dari decor ke seluruh pohon.
         rootFrame.setLayoutDirection(View.LAYOUT_DIRECTION_LOCALE);
-        wallpaperView = loadWallpaperView();
-        if (wallpaperView != null) {
-            attach(rootFrame, wallpaperView, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-        }
+        // v1.2.2: wallpaper TIDAK dipasang di belakang root.
+        // Di HP wallpaper membelah layar saat transisi/insets dan
+        // menjadi sumber piksel basi. Wallpaper hanya pratinjau
+        // di Setelan Tema; permukaan app selalu opak penuh.
+        wallpaperView = null;
         // Warm account tabs park here, attached and full-size behind the UI,
         // so their pages keep running (document stays visible to JS) instead
         // of freezing when detached. Alpha 0 + opaque UI above hides them.
@@ -441,9 +443,13 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout root = Ui.column(this);
         rootLinear = root;
         root.setBackgroundColor(opaque(pal.bg));
+        root.setClipChildren(true);
+        root.setClipToPadding(true);
         root.setClickable(true);
         content = new FrameLayout(this);
         content.setBackgroundColor(opaque(pal.bg));
+        content.setClipChildren(true);
+        content.setClipToPadding(true);
         content.setClickable(true);
         attach(root, content, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -824,9 +830,7 @@ public class MainActivity extends AppCompatActivity {
             ImageView iv = new ImageView(this);
             iv.setImageBitmap(bmp);
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            // Dimming alpha tanpa blur/RenderEffect (v1.1.0):
-            // entry-level aman, teks tetap terbaca.
-            if (store.wallpaperBlur()) iv.setAlpha(0.55f);
+            iv.setAlpha(1f);
             return iv;
         } catch (Throwable t) {
             return null;
@@ -846,18 +850,10 @@ public class MainActivity extends AppCompatActivity {
      *  recreate() killed warm tabs, any running discussion, and
      *  forced PIN re-entry for a cosmetic change. */
     private void applyAppearance() {
-        pal = new Ui.Palette(store.themePreset(), store.wallpaperAlpha());
-        if (wallpaperView != null) {
-            rootFrame.removeView(wallpaperView);
-            wallpaperView = null;
-        }
-        wallpaperView = loadWallpaperView();
-        if (wallpaperView != null) {
-            attach(rootFrame, wallpaperView, 0,
-                    new FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT));
-        }
+        pal = new Ui.Palette(store.themePreset(), 100);
+        wallpaperView = null;
+        if (rootFrame != null) rootFrame.setBackgroundColor(opaque(pal.bg));
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(opaque(pal.bg)));
         if (rootLinear != null) rootLinear.setBackgroundColor(opaque(pal.bg));
         if (content != null) content.setBackgroundColor(opaque(pal.bg));
         if (bottomNav != null) styleBottomNav(bottomNav);
@@ -1272,15 +1268,16 @@ public class MainActivity extends AppCompatActivity {
             case ACCOUNTS:
             default: screenView = renderAccounts(); break;
         }
-        attach(content, screenView);
-        if (anim != null && screen != Screen.BROWSER
-                && imeBottomPx == 0) {
-            int dir = MotionPolicy.tabDirection(
-                    lastEnteredScreen == null ? -1
-                            : lastEnteredScreen.ordinal(),
-                    screen.ordinal());
-            anim.enterScreen(screenView, screen.name(), dir);
+        screenView.setAlpha(1f);
+        screenView.setTranslationX(0f);
+        screenView.setTranslationY(0f);
+        if (screenView instanceof ViewGroup) {
+            ((ViewGroup) screenView).setClipChildren(true);
+            ((ViewGroup) screenView).setClipToPadding(true);
         }
+        attach(content, screenView);
+        // v1.2.2 nol transisi alpha/geser layar: layar lama tidak
+        // boleh tertinggal sebagai ghost di OEM.
         lastEnteredScreen = screen;
         applyTabPowerPolicy();
         verifyViewTree();
@@ -1360,13 +1357,11 @@ public class MainActivity extends AppCompatActivity {
         // highlight biru/seleksi dihapus, micro-scale saja.
         android.graphics.drawable.GradientDrawable glass =
                 new android.graphics.drawable.GradientDrawable();
-        int alpha = store != null && store.glassHemat()
-                ? DeckPolicy.GLASS_ALPHA : 0xB8;
-        glass.setColor((alpha << 24) | (opaque(pal.surface) & 0x00FFFFFF));
+        glass.setColor(opaque(pal.surface));
         glass.setCornerRadius(Ui.dp(this, 24));
-        glass.setStroke(Math.max(1, Ui.dp(this, 1)), 0x66FFFFFF);
+        glass.setStroke(Math.max(1, Ui.dp(this, 1)), opaque(pal.border));
         nav.setBackground(glass);
-        nav.setElevation(Ui.dp(this, 8));
+        nav.setElevation(0);
         int[][] states = {{android.R.attr.state_checked}, {}};
         ColorStateList colors = new ColorStateList(states,
                 new int[]{pal.text, pal.muted});
@@ -1552,9 +1547,24 @@ public class MainActivity extends AppCompatActivity {
         sv.setClipChildren(true);
         sv.setClipToPadding(true);
         sv.setFillViewport(true);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        column.setClipChildren(true);
+        column.setClipToPadding(true);
         column.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
                 Ui.dp(this, 16), Ui.dp(this, 24));
         sv.addView(column, Ui.matchWrap());
+        final String key = screen == null ? "page" : screen.name()
+                + (screen == Screen.TEAM ? (teamHubMode ? ":hub" : ":room") : "");
+        sv.setTag("pageScroll:" + key);
+        sv.setOnScrollChangeListener((NestedScrollView.OnScrollChangeListener) (v, x, y, ox, oy) -> {
+            pageScrollY.put(key, y);
+            lastPageScrollAt = android.os.SystemClock.uptimeMillis();
+        });
+        Integer savedY = pageScrollY.get(key);
+        if (savedY != null && savedY > 0) {
+            final int y = savedY;
+            sv.post(() -> sv.scrollTo(0, y));
+        }
         return sv;
     }
 
@@ -1642,7 +1652,13 @@ public class MainActivity extends AppCompatActivity {
             setStrokeWidth(Math.max(1, Ui.dp(MainActivity.this, 1)));
             setRadius(Ui.dp(MainActivity.this, 18));
             setCardElevation(0);
+            setUseCompatPadding(false);
+            setPreventCornerOverlap(true);
+            setClipChildren(true);
+            setClipToPadding(true);
             inner = Ui.column(MainActivity.this);
+            inner.setClipChildren(true);
+            inner.setClipToPadding(true);
             inner.setBackgroundColor(opaque(pal.surface));
             inner.setPadding(Ui.dp(MainActivity.this, 14),
                     Ui.dp(MainActivity.this, 12),
@@ -1687,6 +1703,8 @@ public class MainActivity extends AppCompatActivity {
         b.setStrokeWidth(0);
         b.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
         b.setMinHeight(Ui.dp(this, 48));
+        b.setElevation(0); b.setStateListAnimator(null);
+        b.setRippleColor(ColorStateList.valueOf(opaque(pal.accent)));
         return b;
     }
 
@@ -1702,6 +1720,8 @@ public class MainActivity extends AppCompatActivity {
         b.setCornerRadius(Ui.dp(this, 12));
         b.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
         b.setMinHeight(Ui.dp(this, 48));
+        b.setElevation(0); b.setStateListAnimator(null);
+        b.setRippleColor(ColorStateList.valueOf(opaque(pal.surfaceAlt)));
         return b;
     }
 
@@ -1751,6 +1771,9 @@ public class MainActivity extends AppCompatActivity {
         sv.setClipChildren(true);
         sv.setClipToPadding(true);
         sv.setFillViewport(true);
+        sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        col.setClipChildren(true);
+        col.setClipToPadding(true);
         sv.addView(col, Ui.matchWrap());
         return sv;
     }
@@ -2014,7 +2037,7 @@ public class MainActivity extends AppCompatActivity {
             android.widget.HorizontalScrollView scroll,
             boolean hub) {
         scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setHorizontalFadingEdgeEnabled(true);
+        scroll.setHorizontalFadingEdgeEnabled(false);
         scroll.setFadingEdgeLength(Ui.dp(this, ChipLayoutPolicy.PEEK_DP));
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             if (hub) hubChipScrollX = x; else accountChipScrollX = x;
@@ -2131,7 +2154,7 @@ public class MainActivity extends AppCompatActivity {
         hero.setBackground(Ui.gradient(
                 Ui.tint(pal.surface, pal.accent, 0.35f),
                 Ui.tint(pal.surface, pal.accent2, 0.18f), 24, this));
-        hero.setElevation(Ui.dp(this, 2));
+        hero.setElevation(0);
         hero.setMinimumHeight(Ui.dp(this, 128));
         hero.setPadding(Ui.dp(this, 14), Ui.dp(this, 12),
                 Ui.dp(this, 14), Ui.dp(this, 12));
@@ -2144,11 +2167,7 @@ public class MainActivity extends AppCompatActivity {
         TextView online = Ui.text(this, noSignal
                         ? "Online —" : "Online " + c.online,
                 14, pal.lampOnline, true);
-        if (!noSignal && anim != null && lastOnlineCount >= 0
-                && lastOnlineCount != c.online) {
-            anim.countUp(online, lastOnlineCount, c.online,
-                    "Online ", "");
-        }
+        // v1.2.2 nol count-up teks di permukaan scroll.
         lastOnlineCount = c.online;
         stripRow.addView(online, Ui.weight());
         stripRow.addView(Ui.text(this, "Bekerja " + c.working,
@@ -2479,21 +2498,19 @@ public class MainActivity extends AppCompatActivity {
             none.addView(all);
             col.addView(none);
         } else {
-            RecyclerView list = opaqueScroll(new RecyclerView(this), pal.bg);
-            list.setLayoutManager(new LinearLayoutManager(this));
-            list.setNestedScrollingEnabled(false);
-            HubPanelAdapter adapter =
-                    new HubPanelAdapter(HubPanelAdapter.MODE_ACCOUNT);
-            list.setAdapter(adapter);
-            adapter.submit(visible);
-            col.addView(list, Ui.matchWrap());
+            // Satu pemilik scroll: baris langsung di kolom halaman,
+            // tanpa RecyclerView bersarang/recycling di scroll luar.
+            for (HubPolicy.Panel p : visible) {
+                Store.Account a = store.byId(p.id);
+                if (a != null) col.addView(accountPanelRow(p, a));
+            }
         }
         col.addView(Ui.spacer(this, 72));
 
         FrameLayout root = new FrameLayout(this);
         attach(root, scrollPage(col));
         MaterialButton fab = primaryButton("+  Akun");
-        fab.setElevation(Ui.dp(this, 8));
+        fab.setElevation(0);
         FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -3716,9 +3733,8 @@ public class MainActivity extends AppCompatActivity {
                 Ui.Palette.PRESET_NAMES[Math.min(
                         store.themePreset(),
                         Ui.Palette.PRESET_NAMES.length - 1)]
-                        + " · UI " + store.wallpaperAlpha() + "% pekat"
                         + (wallpaperFile().exists()
-                                ? " · wallpaper terpasang" : ""),
+                                ? " · wallpaper pratinjau" : ""),
                 () -> {
         CardLayout lookCard = card();
         TextView themeTitle = Ui.text(this, "Tema (" + Ui.Palette.PRESET_NAMES.length + " pilihan)", 15, pal.text, false);
@@ -3787,32 +3803,24 @@ public class MainActivity extends AppCompatActivity {
         }
         lookCard.addView(wallpaperBtns);
 
-        TextView alphaLabel = Ui.text(this,
-                "Transparansi UI di atas wallpaper: " + store.wallpaperAlpha() + "% pekat",
-                13, pal.muted, false);
-        alphaLabel.setPadding(0, Ui.dp(this, 12), 0, 0);
-        lookCard.addView(alphaLabel);
-        AppCompatSeekBar alphaBar = new AppCompatSeekBar(this);
-        alphaBar.setMin(40);
-        alphaBar.setMax(100);
-        alphaBar.setProgress(store.wallpaperAlpha());
-        alphaBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {
-                alphaLabel.setText("Transparansi UI di atas wallpaper: "
-                        + progress + "% pekat");
+        if (wallpaperFile().exists()) {
+            ImageView previewWall = loadWallpaperView();
+            if (previewWall != null) {
+                previewWall.setAlpha(1f);
+                LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 120));
+                wlp.topMargin = Ui.dp(this, 12);
+                previewWall.setLayoutParams(wlp);
+                lookCard.addView(previewWall);
             }
-            public void onStartTrackingTouch(android.widget.SeekBar bar) { }
-            public void onStopTrackingTouch(android.widget.SeekBar bar) {
-                store.setWallpaperAlpha(bar.getProgress());
-                applyAppearance();
-            }
-        });
-        lookCard.addView(alphaBar);
-        lookCard.addView(switchRow("Blur wallpaper",
-                "Melembutkan gambar latar supaya teks tetap terbaca (Android 12+).",
-                store.wallpaperBlur(), v -> { store.setWallpaperBlur(v); applyAppearance(); }));
+        }
+        TextView wallNote = Ui.text(this,
+                "Wallpaper hanya pratinjau di sini. Permukaan app selalu opak penuh agar scroll tidak ghosting.",
+                12, pal.muted, false);
+        wallNote.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 6));
+        lookCard.addView(wallNote);
         lookCard.addView(switchRow("Kurangi animasi",
-                "Mematikan blur wallpaper real-time agar HP entry-level ringan.",
+                "Mematikan animasi denyut dan gerak dekoratif.",
                 store.reduceAnimations(),
                 v -> { store.setReduceAnimations(v); if (anim != null) anim.setEnabled(v, Anim.durationScale(this)); applyAppearance(); }));
         return lookCard;
@@ -5164,8 +5172,6 @@ public class MainActivity extends AppCompatActivity {
 
     private View renderHub() {
         LinearLayout col = Ui.column(this);
-        col.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
-                Ui.dp(this, 16), Ui.dp(this, 12));
         List<HubPolicy.Panel> panels = hubPanels();
         HubPolicy.Counts counts = HubPolicy.counts(panels);
         int guardOff = guardOffCount();
@@ -5399,9 +5405,7 @@ public class MainActivity extends AppCompatActivity {
                                       int b, int c) { }
             public void afterTextChanged(android.text.Editable s) {
                 hubSearch = s.toString();
-                if (hubAdapter != null) {
-                    hubAdapter.submit(hubVisiblePanels());
-                }
+                handler.post(() -> { if (screen == Screen.TEAM && teamHubMode) render(); });
             }
         });
         col.addView(search);
@@ -5411,13 +5415,10 @@ public class MainActivity extends AppCompatActivity {
                     "Belum ada akun. Tambah akun dulu di tab Akun.",
                     13, pal.muted, false));
         }
-        RecyclerView list = opaqueScroll(new RecyclerView(this), pal.bg);
-        list.setLayoutManager(new LinearLayoutManager(this));
-        hubAdapter = new HubPanelAdapter(HubPanelAdapter.MODE_HUB);
-        list.setAdapter(hubAdapter);
-        hubAdapter.submit(hubVisiblePanels());
-        col.addView(list, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        for (HubPolicy.Panel p : hubVisiblePanels()) {
+            Store.Account a = store.byId(p.id);
+            if (a != null) col.addView(hubPanelRow(p, a));
+        }
 
         // Diskusi 2 akun: berhenti selalu terlihat saat berjalan.
         if (discussionRunning) {
@@ -5451,7 +5452,7 @@ public class MainActivity extends AppCompatActivity {
             footer.setLayoutParams(lp);
             col.addView(footer);
         }
-        return col;
+        return scrollPage(col);
     }
 
 
@@ -5654,7 +5655,7 @@ public class MainActivity extends AppCompatActivity {
         android.graphics.drawable.GradientDrawable ring =
                 new android.graphics.drawable.GradientDrawable();
         ring.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        ring.setColor(0x00000000);
+        ring.setColor(opaque(pal.surface));
         ring.setStroke(Math.max(2, Ui.dp(this, 2)), a.color);
         wrap.setBackground(ring);
         TextView av = Ui.avatar(this, a.name, a.color, sizeDp);
@@ -5879,89 +5880,6 @@ public class MainActivity extends AppCompatActivity {
         dlg.show();
     }
 
-    /** Adapter panel RecyclerView+DiffUtil: HUB vertikal, rel
-     *  perpindahan horizontal, kartu dashboard Akun. Tick status
-     *  hanya me-rebind panel yang isinya berubah. */
-    private final class HubPanelAdapter
-            extends RecyclerView.Adapter<HubPanelAdapter.Holder> {
-        static final int MODE_HUB = 0;
-        static final int MODE_RAIL = 1;
-        static final int MODE_ACCOUNT = 2;
-        private final int mode;
-        private final int entranceGeneration =
-                anim == null ? -1 : anim.generation();
-        private List<HubPolicy.Panel> items = new ArrayList<>();
-
-        HubPanelAdapter(int mode) { this.mode = mode; }
-
-        final class Holder extends RecyclerView.ViewHolder {
-            Holder(View itemView) { super(itemView); }
-        }
-
-        void submit(List<HubPolicy.Panel> next) {
-            List<HubPolicy.Panel> old = items;
-            DiffUtil.DiffResult diff = DiffUtil.calculateDiff(
-                    new DiffUtil.Callback() {
-                        @Override
-                        public int getOldListSize() { return old.size(); }
-                        @Override
-                        public int getNewListSize() { return next.size(); }
-                        @Override
-                        public boolean areItemsTheSame(int o, int n) {
-                            return old.get(o).id.equals(next.get(n).id);
-                        }
-                        @Override
-                        public boolean areContentsTheSame(int o, int n) {
-                            return old.get(o).contentKey()
-                                    .equals(next.get(n).contentKey())
-                                    && old.get(o).id.equals(activeAccountId)
-                                            == next.get(n).id
-                                                    .equals(activeAccountId);
-                        }
-                    });
-            items = new ArrayList<>(next);
-            diff.dispatchUpdatesTo(this);
-        }
-
-        int indexOf(String id) {
-            for (int i = 0; i < items.size(); i++) {
-                if (items.get(i).id.equals(id)) return i;
-            }
-            return -1;
-        }
-
-        @Override
-        public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
-            FrameLayout host = new FrameLayout(MainActivity.this);
-            host.setBackgroundColor(opaque(pal.bg));
-            host.setClipChildren(true); host.setClipToPadding(true);
-            host.setLayoutParams(new RecyclerView.LayoutParams(
-                    mode == MODE_RAIL
-                            ? ViewGroup.LayoutParams.WRAP_CONTENT
-                            : ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT));
-            return new Holder(host);
-        }
-
-        @Override
-        public void onBindViewHolder(Holder holder, int position) {
-            FrameLayout host = (FrameLayout) holder.itemView;
-            host.removeAllViews();
-            HubPolicy.Panel p = items.get(position);
-            Store.Account a = store.byId(p.id);
-            if (a == null) return;
-            View row = mode == MODE_RAIL ? railCell(p, a)
-                    : mode == MODE_ACCOUNT ? accountPanelRow(p, a)
-                    : hubPanelRow(p, a);
-            attach(host, row);
-            // v1.2.0: bind saat scroll TIDAK entrance (alpha0
-            // replay = ghosting); stagger hanya layar masuk.
-        }
-
-        @Override
-        public int getItemCount() { return items.size(); }
-    }
-
     private View hubPanelRow(HubPolicy.Panel p, Store.Account a) {
         boolean current = discussionRunning
                 && a.id.equals(discCurrentAccountId);
@@ -6056,7 +5974,7 @@ public class MainActivity extends AppCompatActivity {
         row.setBackground(Ui.ripple(Ui.tint(pal.surface, identityColor, 0.22f),
                 a.id.equals(activeAccountId) ? pal.accent : identityColor,
                 20, this, pal.surfaceAlt));
-        row.setElevation(Ui.dp(this, 1));
+        row.setElevation(0);
         row.setPadding(Ui.dp(this, 12), Ui.dp(this, compact ? 6 : 10),
                 Ui.dp(this, 8), Ui.dp(this, compact ? 6 : 10));
         row.addView(lampDot(p, pulseIndexCounter++));
@@ -8302,9 +8220,8 @@ public class MainActivity extends AppCompatActivity {
             if (stats instanceof TextView) {
                 ((TextView) stats).setText(hubStatsText());
             }
-            if (teamHubMode && hubAdapter != null) {
-                hubAdapter.submit(hubVisiblePanels());
-            }
+            // Baris HUB langsung; status berikutnya render utuh
+            // hanya saat tidak scroll (lihat refreshStatusUi).
         }
     }
 
@@ -8707,7 +8624,7 @@ public class MainActivity extends AppCompatActivity {
             box.addView(t);
         }
         box.setBackground(Ui.ripple(opaque(pal.surfaceAlt), pal.border, 12, this,
-                (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
+                pal.accent));
         box.setOnClickListener(click);
         return box;
     }
@@ -8728,6 +8645,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void hideDock(boolean animate) {
+        if (!dockOpen && browserDock != null
+                && browserDock.getVisibility() != View.VISIBLE) return;
         dockOpen = false;
         final int gen = ++dockGeneration;
         if (browserDockScrim != null) {
@@ -8761,6 +8680,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showDock() {
+        if (dockOpen && browserDock != null
+                && browserDock.getVisibility() == View.VISIBLE) return;
         dockOpen = true;
         webBubbleGeneration++;
         final int gen = ++dockGeneration;
@@ -8821,7 +8742,7 @@ public class MainActivity extends AppCompatActivity {
         row.setPadding(Ui.dp(this, 12), Ui.dp(this, 6),
                 Ui.dp(this, 12), Ui.dp(this, 6));
         row.setBackground(Ui.ripple(opaque(pal.surfaceAlt), pal.border, 12, this,
-                (0x33 << 24) | (pal.accent & 0x00FFFFFF)));
+                pal.accent));
         LinearLayout tt = Ui.column(this);
         tt.addView(Ui.text(this, label, 14, pal.text, false));
         if (sub != null && !sub.isEmpty()) {
@@ -8911,7 +8832,7 @@ public class MainActivity extends AppCompatActivity {
             if (live != null) live.reload();
         });
         skeleton.addView(retry);
-        skeleton.setElevation(Ui.dp(this, WebLoadPolicy.Z_SKELETON));
+        skeleton.setElevation(0);
         skeleton.setVisibility(initialState.isEmpty()
                 ? View.GONE : View.VISIBLE);
         webSkeleton = skeleton;
@@ -8936,7 +8857,7 @@ public class MainActivity extends AppCompatActivity {
         progressBar.setMax(100);
         progressBar.setIndicatorColor(a.color);
         progressBar.setVisibility(View.GONE);
-        progressBar.setElevation(Ui.dp(this, WebLoadPolicy.Z_PROGRESS));
+        progressBar.setElevation(0);
         FrameLayout.LayoutParams progLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 3));
         progLp.gravity = Gravity.TOP;
@@ -9077,7 +8998,7 @@ public class MainActivity extends AppCompatActivity {
         scrim.setContentDescription("Tutup menu gelembung");
         scrim.setOnClickListener(v -> hideDock(true));
         scrim.setVisibility(View.GONE);
-        scrim.setElevation(Ui.dp(this, WebLoadPolicy.Z_SCRIM));
+        scrim.setElevation(0);
         browserDockScrim = scrim;
         attach(webWrap, scrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -9199,7 +9120,7 @@ public class MainActivity extends AppCompatActivity {
         bubble.setMinimumHeight(Ui.dp(this, WebBubblePolicy.TARGET_DP));
         bubble.setBackground(Ui.rounded(opaque(pal.surface),
                 a.color, 26, this));
-        bubble.setElevation(Ui.dp(this, WebLoadPolicy.Z_BUBBLE));
+        bubble.setElevation(0);
         boolean badge = WebBubblePolicy.badgeVisible(
                 pendingApprovalByAccount.getOrDefault(a.id, false),
                 a.id.equals(activeAccountId));
@@ -10913,6 +10834,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Status bridge tidak membangun ulang pohon di tengah scroll:
+     *  render ditunda sampai scroll diam 400ms, posisi pulih. */
+    private void renderAfterScrollIdle() {
+        if (statusRenderQueued) return;
+        statusRenderQueued = true;
+        handler.postDelayed(() -> {
+            statusRenderQueued = false;
+            long idle = android.os.SystemClock.uptimeMillis()
+                    - lastPageScrollAt;
+            if (idle < 400) { renderAfterScrollIdle(); return; }
+            if (screen == Screen.ACCOUNTS || screen == Screen.TEAM) render();
+        }, 420);
+    }
+
     private void refreshStatusUi(Store.Account a) {
         if (a == null) return;
         hubLastCheckedAt = System.currentTimeMillis();
@@ -10922,24 +10857,26 @@ public class MainActivity extends AppCompatActivity {
         publishRuntimeState();
         if (screen == Screen.BROWSER && a.id.equals(activeAccountId)
                 && browserStatus != null) {
-            browserStatus.setText(statusText(a));
-            browserStatus.setTextColor(statusColor(a));
+            String st = statusText(a);
+            if (!st.contentEquals(browserStatus.getText())) {
+                browserStatus.setText(st);
+                browserStatus.setTextColor(statusColor(a));
+            }
         }
         if (screen == Screen.BROWSER) {
             // Dock dibangun ulang saat render; status bar di atas.
         } else if (screen == Screen.ACCOUNTS && overlayRoot == null
                 && accountSearch.isEmpty()) {
-            render();
+            renderAfterScrollIdle();
         } else if (screen == Screen.TEAM && content != null) {
-            // DiffUtil: hanya panel yang berubah yang di-rebind,
-            // teks composer ruangan tidak ikut hilang.
-            if (teamHubMode && hubAdapter != null) {
-                hubAdapter.submit(hubVisiblePanels());
-            }
+            // Baris langsung; render status ditunda saat scroll.
+            // Baris HUB langsung; status berikutnya render utuh
+            // hanya saat tidak scroll (lihat refreshStatusUi).
             View stats = content.findViewWithTag("hubStats");
             if (stats instanceof TextView) {
                 ((TextView) stats).setText(hubStatsText());
             }
+            if (teamHubMode) renderAfterScrollIdle();
         }
     }
 

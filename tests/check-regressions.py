@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1007 1.2.0 + versi 1008/1.2.1",
-          read("tests/version-floor.txt").strip().endswith("1007 1.2.0")
-          and "CODE = 1008" in read(
+    check("floor 1008 1.2.1 + versi 1009/1.2.2",
+          read("tests/version-floor.txt").strip().endswith("1008 1.2.1")
+          and "CODE = 1009" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -929,8 +929,8 @@ def main():
         bad=[]
         seg=anim.split("boolean enterScreen",1)[-1].split("int generation",1)[0] if "boolean enterScreen" in anim else ""
         if "setAlpha(0f)" in seg: bad.append("enter alpha0")
-        for t in ("ENTER_ALPHA_MIN","ENTER_TRANSLATION_DP","gen == generation"):
-            if t not in anim: bad.append(t)
+        for t in ("ENTER_ALPHA_MIN","ENTER_TRANSLATION_DP"):
+            if t in anim: bad.append("transisi alpha/geser "+t)
         for t in ("root.setBackgroundColor(opaque(pal.bg))",
                   "content.setBackgroundColor(opaque(pal.bg))",
                   "webSwitchAccountId","onPageCommitVisible",
@@ -944,7 +944,7 @@ def main():
         return bad
     check("v115 lima kelas terkunci", scan_v115(main_java, anim_text)==[])
     check("v115 fixture enter alpha0 ditolak",
-          scan_v115(main_java, anim_text.replace("ENTER_ALPHA_MIN","0f"))!=[])
+          scan_v115(main_java, anim_text+" ENTER_ALPHA_MIN")!=[])
     check("v115 fixture sheet WRAP ditolak",
           scan_v115(main_java.replace("WebLoadPolicy.sheetHeightDp(screenDp)","0")+" menuW, ViewGroup.LayoutParams.WRAP_CONTENT", anim_text)!=[])
     # --- v1.2.0 anti-ghosting semua scroll + interface ---
@@ -956,7 +956,7 @@ def main():
         for line in src.splitlines():
             if ("new android.widget.HorizontalScrollView" in line or "new RecyclerView(this)" in line or "new android.widget.ScrollView" in line) and "opaqueScroll" not in line:
                 bad.append("scroll telanjang: "+line.strip()[:60])
-        for t in ("opaqueScroll","host.setBackgroundColor(opaque(pal.bg))",
+        for t in ("opaqueScroll","rootFrame.setBackgroundColor(opaque(pal.bg))",
                   "menu.setBackgroundColor(opaque(pal.surface))",
                   "identityBar()","perlu perhatian"):
             if t not in src: bad.append(t)
@@ -1042,6 +1042,32 @@ def main():
           scan_v121(main_java, ui_text.replace("int a = 255;",
               "int a = alphaPercent * 255 / 100;"),
               tower_text, float_text)!=[])
+
+    # --- v1.2.2 akar ghosting ---
+    def scan_v122(src, anim, ui, flt):
+        bad=[]
+        for t in ("rootFrame.setBackgroundColor(opaque(pal.bg))",
+                  "Wallpaper hanya pratinjau","renderAfterScrollIdle",
+                  "pageScrollY","setHorizontalFadingEdgeEnabled(false)","browserDock.getVisibility() == View.VISIBLE) return",
+                  "b.setStateListAnimator(null)","setUseCompatPadding(false)"):
+            if t not in src: bad.append(t)
+        for token in ("anim.enterScreen","new RecyclerView","HubPanelAdapter",
+                      "attach(rootFrame, wallpaperView","GLASS_ALPHA",
+                      "Transparansi UI di atas wallpaper","Blur wallpaper",
+                      "setHorizontalFadingEdgeEnabled(true)",
+                      "anim.countUp"):
+            if token in src: bad.append("ghost "+token)
+        if "ENTER_ALPHA_MIN" in anim: bad.append("enter alpha")
+        if "new RippleDrawable" in ui: bad.append("ripple transparan")
+        import re as _re
+        if _re.search(r"setElevation\(Ui\.dp", src+flt): bad.append("elevasi shadow")
+        if "glass.setColor((alpha" in src: bad.append("dek translusen")
+        return bad
+    check("v122 akar ghosting terkunci", scan_v122(main_java, anim_text, ui_text, float_text)==[])
+    check("v122 fixture transisi alpha ditolak", scan_v122(main_java+" anim.enterScreen(v,s,1);", anim_text, ui_text, float_text)!=[])
+    check("v122 fixture wallpaper root ditolak", scan_v122(main_java+" attach(rootFrame, wallpaperView, lp);", anim_text, ui_text, float_text)!=[])
+    check("v122 fixture accordion animasi layout ditolak", scan_v122(main_java+" anim.enterScreen(v,s,0);", anim_text, ui_text, float_text)!=[])
+    check("v122 fixture elevasi ditolak", scan_v122(main_java+" v.setElevation(Ui.dp(this, 8));", anim_text, ui_text, float_text)!=[])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

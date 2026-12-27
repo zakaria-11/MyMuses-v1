@@ -86,11 +86,9 @@ final class Anim {
         v.animate().cancel();
         // Anti-dobel v1.1.5: jangan alpha 0 di atas root/wallpaper;
         // translasi 12dp + alpha min .92 saja.
-        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
-        v.setTranslationX(Ui.dp(v.getContext(),
-                MotionPolicy.ENTER_TRANSLATION_DP
-                        * (direction == 0 ? 1 : direction)));
-        v.animate().alpha(1f).translationX(0f)
+        v.setAlpha(1f);
+        v.setTranslationX(0f);
+        v.animate().translationX(0f)
                 .setDuration(MotionPolicy.BASE_MS)
                 .setInterpolator(EASE)
                 .withEndAction(() -> {
@@ -112,9 +110,9 @@ final class Anim {
         v.setTranslationY(0f);
         if (!enabled || position >= MotionPolicy.STAGGER_MAX) return;
         guardDetach(v);
-        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
-        v.setTranslationY(Ui.dp(v.getContext(), 10));
-        v.animate().alpha(1f).translationY(0f)
+        v.setAlpha(1f);
+        v.setTranslationY(0f);
+        v.animate().translationY(0f)
                 .setDuration(MotionPolicy.ENTRANCE_MS)
                 .setStartDelay(MotionPolicy.staggerDelayMs(
                         position, false))
@@ -138,10 +136,10 @@ final class Anim {
             return;
         }
         guardDetach(v);
-        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
-        v.setScaleX(0.94f);
-        v.setScaleY(0.94f);
-        v.animate().alpha(1f).scaleX(1f).scaleY(1f)
+        v.setAlpha(1f);
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.animate().scaleX(1f).scaleY(1f)
                 .setDuration(MotionPolicy.BASE_MS)
                 .setInterpolator(EASE).start();
     }
@@ -155,9 +153,9 @@ final class Anim {
             return;
         }
         guardDetach(v);
-        v.setAlpha(MotionPolicy.ENTER_ALPHA_MIN);
-        v.setTranslationX(fromX);
-        v.animate().alpha(1f).translationX(0f)
+        v.setAlpha(1f);
+        v.setTranslationX(0f);
+        v.animate().translationX(0f)
                 .setDuration(220).setInterpolator(EASE).start();
     }
 
@@ -171,7 +169,7 @@ final class Anim {
             return;
         }
         guardDetach(v);
-        v.animate().alpha(0f).translationX(toX)
+        v.animate().translationX(0f)
                 .setDuration(220).setInterpolator(EASE)
                 .withEndAction(() -> {
                     v.setAlpha(1f); v.setTranslationX(0f);
@@ -288,10 +286,11 @@ final class Anim {
         heartbeat.setRepeatMode(ValueAnimator.REVERSE);
         heartbeat.setInterpolator(EASE);
         heartbeat.addUpdateListener(anim -> {
-            float alpha = MotionPolicy.pulseAlpha(
-                    (Float) anim.getAnimatedValue());
+            float scale = 0.82f + 0.18f
+                    * (Float) anim.getAnimatedValue();
             for (View v : new ArrayList<>(pulseRegistry)) {
-                v.setAlpha(alpha);
+                v.setAlpha(1f);
+                v.setScaleX(scale); v.setScaleY(scale);
             }
         });
         heartbeat.start();
@@ -312,7 +311,7 @@ final class Anim {
             heartbeat.cancel();
             heartbeat = null;
         }
-        for (View v : pulseRegistry) v.setAlpha(1f);
+        for (View v : pulseRegistry) { v.setAlpha(1f); v.setScaleX(1f); v.setScaleY(1f); }
         pulseRegistry.clear();
     }
 }
