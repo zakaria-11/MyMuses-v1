@@ -2,8 +2,8 @@ package id.jek.museng;
 
 /** Policy murni gelembung Web full-bleed (v1.1.3). */
 final class WebBubblePolicy {
-    static final int SIZE_DP = 52;
-    static final int TARGET_DP = 52;
+    static final int SIZE_DP = 48;
+    static final int TARGET_DP = 48;
     static final int COMPOSER_RESERVE_DP = 96;
     static final int EDGE_MARGIN_DP = 8;
     static final long IDLE_FADE_MS = 2000L;

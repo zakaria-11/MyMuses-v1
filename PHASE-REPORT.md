@@ -58,3 +58,6 @@
 
 ## v1.2.3 — audit deviasi design ruang
 - MATCH: grid metrik 2x6, verdict chips, identity Tim/Prompt, font, sheet 6 maks45%, nav 5 label. DEVIASI diperbaiki: tint acak Setelan -> connected list surface gap2 header56; tombol radius12 -> pill24 teks14; kartu18 -> radius16; hero gradient keras .35 -> tonal .12/.06 radius20; metrik20 -> 18. DEVIASI eksplisit tetap: Web full-bleed, wallpaper pratinjau, dek opak. BLOCKER: bukti gerak HP (scroll/sheet/accordion) belum ada; statis bersih bukan tuntas.
+
+## v1.2.4 — sheet diam
+- Akar video v1.2.2: hide animasi keluar + render menutup sheet + status Sudah login/Auto-approve bergantian tiap heartbeat + timeout skeleton tab hangat. Fix SheetStatePolicy idempoten/dedupe/transien, restoreDock, tutup instan, muncul sekali translasi12 alpha1, toast guard dedupe, gelembung48 avatar32 pudar idle badge nyata. Gate tamper sheet kedip merah.

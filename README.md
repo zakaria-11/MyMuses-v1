@@ -1,4 +1,4 @@
-# My Muses v1.2.3
+# My Muses v1.2.4
 
 Manajer multi-akun Muse untuk Android. Tiap akun punya tab WebView dengan
 sesi login terisolasi, jadi pindah akun tidak perlu login ulang.
@@ -381,3 +381,6 @@ diskusi ditawarkan dikosongkan satu ketuk.
 
 ## Yang baru di v1.2.3
 - Audit deviasi design ruang dari screenshot HP v1.2.2: Setelan connected list surface polos tanpa tint acak gap 2dp header 56dp, tombol pill radius 24 teks 14, kartu radius 16, hero tonal lembut, metrik 18sp. Fix ghosting v1.2.2 tidak disentuh. Bukti gerak HP belum ada.
+
+## Yang baru di v1.2.4
+- Sheet gelembung diam: show/hide idempoten, render tidak menutup sheet, tutup instan, status transien tidak ditimpa heartbeat, toast guard dedupe 60dtk, skeleton tab hangat tidak gagal palsu, gelembung 48dp pudar idle.

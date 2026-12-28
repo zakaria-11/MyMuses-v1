@@ -202,6 +202,10 @@ public class MainActivity extends AppCompatActivity {
     private String webSwitchAccountId;
     private int webSwitchId;
     private long webBubbleLastTouchMs;
+    private long browserStatusTransientUntil;
+    private String lastGuardToastKey;
+    private long lastGuardToastAt;
+    private int webProgress;
     private final java.util.Set<String> expandedTeamCards =
             new java.util.HashSet<>();
     // Draf composer Tim selamat dari render ulang (v4.3.3).
@@ -5769,7 +5773,7 @@ public class MainActivity extends AppCompatActivity {
         col.setPadding(Ui.dp(this, 18), Ui.dp(this, 8),
                 Ui.dp(this, 18), Ui.dp(this, 8));
         LinearLayout head = Ui.row(this);
-        head.addView(ringAvatar(a, 40));
+        head.addView(ringAvatar(a, 32));
         LinearLayout texts = Ui.column(this);
         texts.setPadding(Ui.dp(this, 12), 0, 0, 0);
         LinearLayout nameRow = Ui.row(this);
@@ -8646,8 +8650,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void hideDock(boolean animate) {
-        if (!dockOpen && browserDock != null
-                && browserDock.getVisibility() != View.VISIBLE) return;
+        if (!SheetStatePolicy.shouldHide(dockOpen,
+                browserDock != null
+                        && browserDock.getVisibility() == View.VISIBLE)) return;
         dockOpen = false;
         final int gen = ++dockGeneration;
         if (browserDockScrim != null) {
@@ -8655,16 +8660,12 @@ public class MainActivity extends AppCompatActivity {
         }
         if (browserDock != null
                 && browserDock.getVisibility() == View.VISIBLE) {
-            if (animate && anim != null) {
-                final View dock = browserDock;
-                anim.slideFadeOut(dock, Ui.dp(this, 32), () -> {
-                    if (gen == dockGeneration && !dockOpen) {
-                        dock.setVisibility(View.GONE);
-                    }
-                });
-            } else {
-                browserDock.setVisibility(View.GONE);
-            }
+            // Tutup instan: animasi keluar + status berulang =
+            // kedip buka-tutup di HP (video v1.2.2).
+            if (anim != null) anim.stop(browserDock);
+            browserDock.setAlpha(1f);
+            browserDock.setTranslationX(0f);
+            browserDock.setVisibility(View.GONE);
         }
         if (browserDockHandle != null) {
             browserDockHandle.setVisibility(View.VISIBLE);
@@ -8681,8 +8682,9 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showDock() {
-        if (dockOpen && browserDock != null
-                && browserDock.getVisibility() == View.VISIBLE) return;
+        if (!SheetStatePolicy.shouldShow(dockOpen,
+                browserDock != null
+                        && browserDock.getVisibility() == View.VISIBLE)) return;
         dockOpen = true;
         webBubbleGeneration++;
         final int gen = ++dockGeneration;
@@ -8690,10 +8692,10 @@ public class MainActivity extends AppCompatActivity {
             browserDockScrim.setVisibility(View.VISIBLE);
         }
         if (browserDock != null) {
+            // Muncul sekali halus lalu diam: translasi kecil satu
+            // kali, alpha tetap 1, tidak diulang status bridge.
             browserDock.setVisibility(View.VISIBLE);
-            if (anim != null) {
-                anim.slideFade(browserDock, Ui.dp(this, 32));
-            }
+            if (anim != null) anim.sheetIn(browserDock, Ui.dp(this, 12));
         }
         if (browserDockHandle != null && anim != null) {
             anim.fadeTo(browserDockHandle, 1f);
@@ -8764,6 +8766,7 @@ public class MainActivity extends AppCompatActivity {
                     pal.text, true));
             return col;
         }
+        boolean restoreDock = dockOpen;
         dockOpen = false;
         // Full-bleed v1.1.3: tanpa chrome permanen atas/bawah.
         // Satu gelembung 52dp membuka menu ringkas; semua fungsi
@@ -8848,8 +8851,15 @@ public class MainActivity extends AppCompatActivity {
                         && a.id.equals(webSwitchAccountId)
                         && a.id.equals(activeAccountId)
                         && screen == Screen.BROWSER) {
-                    webLoadError = true;
-                    updateWebSkeleton("Gagal memuat. Periksa koneksi, lalu Coba lagi.");
+                    WebView live = pool.get(a.id);
+                    if (!SheetStatePolicy.skeletonTimeoutIsError(
+                            live != null && live.getUrl() != null,
+                            webProgress)) {
+                        updateWebSkeleton("");
+                    } else {
+                        webLoadError = true;
+                        updateWebSkeleton("Gagal memuat. Periksa koneksi, lalu Coba lagi.");
+                    }
                 }
             }, WebLoadPolicy.TIMEOUT_MS);
         }
@@ -9128,9 +9138,9 @@ public class MainActivity extends AppCompatActivity {
         if (!badge) pendingApprovalByAccount.remove(a.id);
         bubble.setContentDescription("Menu Web, akun aktif " + a.name
                 + (badge ? ", izin menunggu" : ""));
-        View bubbleAvatar = ringAvatar(a, 40);
+        View bubbleAvatar = ringAvatar(a, 32);
         FrameLayout.LayoutParams avLp = new FrameLayout.LayoutParams(
-                Ui.dp(this, 40), Ui.dp(this, 40));
+                Ui.dp(this, 32), Ui.dp(this, 32));
         avLp.gravity = Gravity.CENTER;
         bubble.addView(bubbleAvatar, avLp);
         View dot = Ui.statusDot(this, statusColor(a), 10);
@@ -9243,6 +9253,14 @@ public class MainActivity extends AppCompatActivity {
         col.addView(webWrap, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        if (restoreDock) {
+            // Render ulang tidak menutup sheet yang sedang dibuka.
+            dockOpen = true;
+            scrim.setVisibility(View.VISIBLE);
+            menuScroll.setVisibility(View.VISIBLE);
+            menuScroll.setAlpha(1f);
+            menuScroll.setTranslationX(0f);
+        }
         return col;
     }
 
@@ -9873,6 +9891,7 @@ public class MainActivity extends AppCompatActivity {
 
         @Override
         public void onProgressChanged(WebView view, int newProgress) {
+            if (accountId.equals(activeAccountId)) webProgress = newProgress;
             if (accountId.equals(activeAccountId) && progressBar != null
                     && screen == Screen.BROWSER) {
                 if (newProgress < 100 && webLoadStartedAt == 0) {
@@ -10714,13 +10733,28 @@ public class MainActivity extends AppCompatActivity {
                 break;
             }
             case "auto_review_clicked":
-                if (browserStatus != null && accountId.equals(activeAccountId)) {
+                if (browserStatus != null && accountId.equals(activeAccountId)
+                        && SheetStatePolicy.statusChanged(
+                        browserStatus.getText() == null ? ""
+                                : browserStatus.getText().toString(),
+                        "Auto-approve membuka Tinjau…")) {
                     browserStatus.setText("Auto-approve membuka Tinjau…");
+                    browserStatusTransientUntil =
+                            System.currentTimeMillis()
+                                    + SheetStatePolicy.STATUS_TRANSIENT_MS;
                 }
                 break;
             case "auto_blocked_sensitive": {
                 String cue = data.optString("cue", "data sensitif");
-                toastLong("Otomasi dilewati: terdeteksi " + cue + ". Tinjau manual ya.");
+                String guardKey = accountId + "|" + cue;
+                long guardNow = System.currentTimeMillis();
+                if (SheetStatePolicy.guardToastAllowed(
+                        lastGuardToastKey, lastGuardToastAt,
+                        guardKey, guardNow)) {
+                    lastGuardToastKey = guardKey;
+                    lastGuardToastAt = guardNow;
+                    toastLong("Otomasi dilewati: terdeteksi " + cue + ". Tinjau manual ya.");
+                }
                 TeamData.Approval approval = new TeamData.Approval();
                 approval.id = UUID.randomUUID().toString();
                 approval.title = "Tinjau manual: " + cue;
@@ -10859,7 +10893,12 @@ public class MainActivity extends AppCompatActivity {
         if (screen == Screen.BROWSER && a.id.equals(activeAccountId)
                 && browserStatus != null) {
             String st = statusText(a);
-            if (!st.contentEquals(browserStatus.getText())) {
+            if (!SheetStatePolicy.transientHeld(
+                    browserStatusTransientUntil,
+                    System.currentTimeMillis())
+                    && SheetStatePolicy.statusChanged(
+                    browserStatus.getText() == null ? ""
+                            : browserStatus.getText().toString(), st)) {
                 browserStatus.setText(st);
                 browserStatus.setTextColor(statusColor(a));
             }

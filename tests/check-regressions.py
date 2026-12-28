@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1009 1.2.2 + versi 1010/1.2.3",
-          read("tests/version-floor.txt").strip().endswith("1009 1.2.2")
-          and "CODE = 1010" in read(
+    check("floor 1010 1.2.3 + versi 1011/1.2.4",
+          read("tests/version-floor.txt").strip().endswith("1010 1.2.3")
+          and "CODE = 1011" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -857,7 +857,7 @@ def main():
           and "AuthStatePolicy.next(" in main_java
           and "browserDockScrim" in main_java
           and "dockGeneration" in main_java
-          and "slideFadeOut" in main_java
+          and "SheetStatePolicy.shouldHide" in main_java
           and "menuScroll.setElevation(0)" in main_java)
     check("web fixture skeleton reload ditolak",
           "WebLoadPolicy.skeletonVisible" not in main_java.replace(
@@ -1048,7 +1048,7 @@ def main():
         bad=[]
         for t in ("rootFrame.setBackgroundColor(opaque(pal.bg))",
                   "Wallpaper hanya pratinjau","renderAfterScrollIdle",
-                  "pageScrollY","setHorizontalFadingEdgeEnabled(false)","browserDock.getVisibility() == View.VISIBLE) return",
+                  "pageScrollY","setHorizontalFadingEdgeEnabled(false)","SheetStatePolicy.shouldShow",
                   "b.setStateListAnimator(null)","setUseCompatPadding(false)"):
             if t not in src: bad.append(t)
         for token in ("anim.enterScreen","new RecyclerView","HubPanelAdapter",
@@ -1084,6 +1084,19 @@ def main():
     check("v123 design ruang terkunci", scan_v123(main_java)==[])
     check("v123 fixture tint acak ditolak", scan_v123(main_java+" Ui.tint(pal.surface, Ui.AVATAR_COLORS[0],0.18f)")!=[])
     check("v123 fixture hero keras ditolak", scan_v123(main_java+" pal.accent, 0.35f")!=[])
+    # --- v1.2.4 sheet diam + skeleton + gelembung kecil ---
+    def scan_v124(src):
+        bad=[]
+        for t in ("SheetStatePolicy.shouldShow","SheetStatePolicy.shouldHide",
+                  "restoreDock","skeletonTimeoutIsError",
+                  "guardToastAllowed","transientHeld"):
+            if t not in src: bad.append(t)
+        if "anim.slideFadeOut(dock" in src: bad.append("sheet animasi keluar kedip")
+        if "SIZE_DP = 52" in read("app/src/main/java/id/jek/museng/WebBubblePolicy.java"):
+            bad.append("gelembung besar 52")
+        return bad
+    check("v124 sheet diam terkunci", scan_v124(main_java)==[])
+    check("v124 fixture sheet kedip ditolak", scan_v124(main_java+" anim.slideFadeOut(dock,32,r);")!=[])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

@@ -177,6 +177,22 @@ final class Anim {
                 }).start();
     }
 
+    void stop(View v) {
+        if (v == null) return;
+        v.animate().cancel(); v.setAlpha(1f); v.setTranslationX(0f);
+    }
+    /** Sheet muncul sekali halus lalu diam; alpha tetap 1. */
+    void sheetIn(View v, float fromX) {
+        if (v == null) return;
+        v.animate().cancel();
+        v.setAlpha(1f);
+        if (!enabled) { v.setTranslationX(0f); return; }
+        guardDetach(v);
+        v.setTranslationX(fromX);
+        v.animate().translationX(0f).setDuration(180)
+                .setInterpolator(EASE).start();
+    }
+
     /** Fade gelembung Web; reduce = snap nilai akhir. */
     void fadeTo(View v, float alpha) {
         if (v == null) return;
