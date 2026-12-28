@@ -698,9 +698,9 @@ def main():
 
 
     # --- Fase 1 v1.1.0 ---
-    check("floor 1008 1.2.1 + versi 1009/1.2.2",
-          read("tests/version-floor.txt").strip().endswith("1008 1.2.1")
-          and "CODE = 1009" in read(
+    check("floor 1009 1.2.2 + versi 1010/1.2.3",
+          read("tests/version-floor.txt").strip().endswith("1009 1.2.2")
+          and "CODE = 1010" in read(
               "app/src/main/java/id/jek/museng/AppVersion.java"))
     from manifest_policy import check_version_monotonic
     check("fixture versi 1001/1.0.0 merah (name diam)",
@@ -1068,6 +1068,22 @@ def main():
     check("v122 fixture wallpaper root ditolak", scan_v122(main_java+" attach(rootFrame, wallpaperView, lp);", anim_text, ui_text, float_text)!=[])
     check("v122 fixture accordion animasi layout ditolak", scan_v122(main_java+" anim.enterScreen(v,s,0);", anim_text, ui_text, float_text)!=[])
     check("v122 fixture elevasi ditolak", scan_v122(main_java+" v.setElevation(Ui.dp(this, 8));", anim_text, ui_text, float_text)!=[])
+    # --- v1.2.3 design ruang: connected list, pill, tonal ---
+    def scan_v123(src):
+        bad=[]
+        for t in ("connected list ruang: surface polos",
+                  "header.setMinimumHeight(Ui.dp(this, 56))",
+                  "hlp.topMargin = Ui.dp(this, 2)",
+                  "b.setCornerRadius(Ui.dp(this, 24)); b.setTextSize(14)",
+                  "setRadius(Ui.dp(MainActivity.this, 16))",
+                  "Ui.tint(pal.surface, pal.accent, 0.12f)"):
+            if t not in src: bad.append(t)
+        if "Ui.tint(pal.surface, Ui.AVATAR_COLORS" in src: bad.append("tint acak setelan")
+        if "pal.accent, 0.35f" in src: bad.append("hero tint keras")
+        return bad
+    check("v123 design ruang terkunci", scan_v123(main_java)==[])
+    check("v123 fixture tint acak ditolak", scan_v123(main_java+" Ui.tint(pal.surface, Ui.AVATAR_COLORS[0],0.18f)")!=[])
+    check("v123 fixture hero keras ditolak", scan_v123(main_java+" pal.accent, 0.35f")!=[])
     failed = [n for n, ok in CHECKS if not ok]
     for name, ok in CHECKS:
         print(("OK " if ok else "FAIL ") + name)

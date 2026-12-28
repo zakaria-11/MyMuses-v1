@@ -1550,7 +1550,7 @@ public class MainActivity extends AppCompatActivity {
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         column.setClipChildren(true);
         column.setClipToPadding(true);
-        column.setPadding(Ui.dp(this, 16), Ui.dp(this, 16),
+        column.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
                 Ui.dp(this, 16), Ui.dp(this, 24));
         sv.addView(column, Ui.matchWrap());
         final String key = screen == null ? "page" : screen.name()
@@ -1584,10 +1584,10 @@ public class MainActivity extends AppCompatActivity {
         boolean expanded = SettingsAccordionPolicy.isExpanded(
                 settingsExpanded, key);
         LinearLayout header = Ui.row(this);
-        header.setBackground(Ui.rounded(Ui.tint(pal.surface, Ui.AVATAR_COLORS[Math.abs(key.hashCode()) % Ui.AVATAR_COLORS.length], 0.18f), pal.border, 24, this));
-        header.addView(Ui.statusDot(this, Ui.AVATAR_COLORS[Math.abs(key.hashCode()) % Ui.AVATAR_COLORS.length], 12));
-        header.setPadding(Ui.dp(this, 14), Ui.dp(this, 12),
-                Ui.dp(this, 14), Ui.dp(this, 12));
+        header.setBackground(Ui.rounded(pal.surface, pal.border, 16, this)); // v1.2.3 connected list ruang: surface polos, tanpa tint acak
+        header.addView(Ui.statusDot(this, pal.accent, 8));
+        header.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
+                Ui.dp(this, 16), Ui.dp(this, 12));
         LinearLayout texts = Ui.column(this);
         texts.addView(Ui.text(this, title, 15, pal.text, true));
         if (summary != null && !summary.isEmpty()) {
@@ -1599,6 +1599,7 @@ public class MainActivity extends AppCompatActivity {
         header.addView(texts, Ui.weight());
         header.addView(Ui.text(this, expanded ? "\u25be" : "\u25b8",
                 16, pal.muted, true));
+        header.setMinimumHeight(Ui.dp(this, 56));
         header.setClickable(true);
         header.setFocusable(true);
         header.setContentDescription(title + (expanded
@@ -1610,8 +1611,8 @@ public class MainActivity extends AppCompatActivity {
             render();
         });
         LinearLayout.LayoutParams hlp = Ui.matchWrap();
-        hlp.topMargin = Ui.dp(this, 10);
-        hlp.bottomMargin = Ui.dp(this, 8);
+        hlp.topMargin = Ui.dp(this, 2);
+        hlp.bottomMargin = Ui.dp(this, 2);
         header.setLayoutParams(hlp);
         col.addView(header);
         // Lazy: builder hanya dipanggil saat kategori terbuka.
@@ -1650,7 +1651,7 @@ public class MainActivity extends AppCompatActivity {
             setCardBackgroundColor(opaque(pal.surface));
             setStrokeColor(pal.border);
             setStrokeWidth(Math.max(1, Ui.dp(MainActivity.this, 1)));
-            setRadius(Ui.dp(MainActivity.this, 18));
+            setRadius(Ui.dp(MainActivity.this, 16));
             setCardElevation(0);
             setUseCompatPadding(false);
             setPreventCornerOverlap(true);
@@ -1660,9 +1661,9 @@ public class MainActivity extends AppCompatActivity {
             inner.setClipChildren(true);
             inner.setClipToPadding(true);
             inner.setBackgroundColor(opaque(pal.surface));
-            inner.setPadding(Ui.dp(MainActivity.this, 14),
+            inner.setPadding(Ui.dp(MainActivity.this, 16),
                     Ui.dp(MainActivity.this, 12),
-                    Ui.dp(MainActivity.this, 14),
+                    Ui.dp(MainActivity.this, 16),
                     Ui.dp(MainActivity.this, 12));
             super.addView(inner, -1, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1687,7 +1688,7 @@ public class MainActivity extends AppCompatActivity {
     private CardLayout card() {
         CardLayout c = new CardLayout();
         LinearLayout.LayoutParams lp = Ui.matchWrap();
-        lp.bottomMargin = Ui.dp(this, 10);
+        lp.bottomMargin = Ui.dp(this, 8);
         c.setLayoutParams(lp);
         return c;
     }
@@ -1699,7 +1700,7 @@ public class MainActivity extends AppCompatActivity {
         b.setAllCaps(false);
         b.setTypeface(Ui.uiFont(this, true));
         b.setBackgroundTintList(ColorStateList.valueOf(opaque(pal.accent)));
-        b.setCornerRadius(Ui.dp(this, 12));
+        b.setCornerRadius(Ui.dp(this, 24)); b.setTextSize(14);
         b.setStrokeWidth(0);
         b.setPadding(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
         b.setMinHeight(Ui.dp(this, 48));
@@ -1717,8 +1718,8 @@ public class MainActivity extends AppCompatActivity {
         b.setBackgroundTintList(ColorStateList.valueOf(opaque(pal.surfaceAlt)));
         b.setStrokeColor(ColorStateList.valueOf(pal.border));
         b.setStrokeWidth(Math.max(1, Ui.dp(this, 1)));
-        b.setCornerRadius(Ui.dp(this, 12));
-        b.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+        b.setCornerRadius(Ui.dp(this, 24)); b.setTextSize(14);
+        b.setPadding(Ui.dp(this, 16), Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8));
         b.setMinHeight(Ui.dp(this, 48));
         b.setElevation(0); b.setStateListAnimator(null);
         b.setRippleColor(ColorStateList.valueOf(opaque(pal.surfaceAlt)));
@@ -2067,7 +2068,7 @@ public class MainActivity extends AppCompatActivity {
         card.setPadding(Ui.dp(this, 12), Ui.dp(this, 10),
                 Ui.dp(this, 12), Ui.dp(this, 10));
         card.addView(Ui.monoLabel(this, label, 10, pal.muted));
-        TextView big = Ui.text(this, value, 20, pal.text, true);
+        TextView big = Ui.text(this, value, 18, pal.text, true);
         big.setPadding(0, Ui.dp(this, 2), 0, 0);
         card.addView(big);
         if (barMax > 0) {
@@ -2152,12 +2153,12 @@ public class MainActivity extends AppCompatActivity {
         HubPolicy.Strip strip = HubPolicy.strip(panels);
         LinearLayout hero = Ui.column(this);
         hero.setBackground(Ui.gradient(
-                Ui.tint(pal.surface, pal.accent, 0.35f),
-                Ui.tint(pal.surface, pal.accent2, 0.18f), 24, this));
+                Ui.tint(pal.surface, pal.accent, 0.12f),
+                Ui.tint(pal.surface, pal.accent2, 0.06f), 20, this));
         hero.setElevation(0);
         hero.setMinimumHeight(Ui.dp(this, 128));
-        hero.setPadding(Ui.dp(this, 14), Ui.dp(this, 12),
-                Ui.dp(this, 14), Ui.dp(this, 12));
+        hero.setPadding(Ui.dp(this, 16), Ui.dp(this, 12),
+                Ui.dp(this, 16), Ui.dp(this, 12));
         LinearLayout.LayoutParams hlp = Ui.matchWrap();
         hlp.bottomMargin = Ui.dp(this, 10);
         hero.setLayoutParams(hlp);
@@ -2893,7 +2894,7 @@ public class MainActivity extends AppCompatActivity {
 
     private View renderPrompts() {
         LinearLayout col = Ui.column(this);
-        col.addView(Ui.text(this, "Prompt Cepat", 24, pal.text, true));
+        col.addView(Ui.text(this, "Prompt Cepat", 22, pal.text, true));
         TextView sub = Ui.text(this,
                 "Ketuk prompt untuk memilih akun tujuan. "
                         + "Prompt tidak terkirim otomatis — kamu yang menekan Kirim.",
